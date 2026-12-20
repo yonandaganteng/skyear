@@ -99,17 +99,18 @@ export async function ensureCardFontsLoaded(): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
 
   const fontSpecs = [
-    '800 50px "Syne"',
-    '600 46px "Caveat"',
-    'italic 400 40px "Instrument Serif"',
-    '500 30px "Plus Jakarta Sans"',
-    '500 34px "Plus Jakarta Sans"',
-    '600 26px "Plus Jakarta Sans"',
-    '600 30px "Plus Jakarta Sans"',
-    '600 42px "Plus Jakarta Sans"',
-    '700 40px "Plus Jakarta Sans"',
-    '800 124px "Plus Jakarta Sans"',
-    '700 32px "JetBrains Mono"',
+    '800 66px "Syne"',
+    '600 58px "Caveat"',
+    'italic 400 48px "Instrument Serif"',
+    '500 36px "Plus Jakarta Sans"',
+    '500 40px "Plus Jakarta Sans"',
+    '500 42px "Plus Jakarta Sans"',
+    '600 32px "Plus Jakarta Sans"',
+    '600 36px "Plus Jakarta Sans"',
+    '600 52px "Plus Jakarta Sans"',
+    '700 48px "Plus Jakarta Sans"',
+    '800 148px "Plus Jakarta Sans"',
+    '700 40px "JetBrains Mono"',
   ];
 
   await Promise.allSettled(fontSpecs.map((spec) => document.fonts.load(spec)));
@@ -540,93 +541,94 @@ export function renderCardToCanvas(
   // ============================================================
 
   // Header
-  const headerWordmarkH = 54;
-  const headerSubH = 36;
-  const headerH = headerWordmarkH + 10 + headerSubH;
-  ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+  const headerWordmarkH = 72;
+  const headerSubH = 44;
+  const headerH = headerWordmarkH + 12 + headerSubH;
+  ctx.font = '500 36px "Plus Jakarta Sans", sans-serif';
   const subHeader = wrapText(ctx, rawSubHeader, CONTENT_W, 1)[0] ?? copy.wrappedPlain;
 
-  // Focal Point ("satu kata untuk 2026" + auto-fit 96px–124px ExtraBold)
-  const scriptLabelH = 50;
+  // Focal Point ("satu kata untuk 2026" + auto-fit 108px–148px ExtraBold)
+  const scriptLabelH = 64;
   const heroWord = (data.wordOf2026 || copy.heroFallback).trim().toUpperCase();
-  let heroFontSize = 124;
+  let heroFontSize = 148;
   ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
-  while (ctx.measureText(heroWord).width > CONTENT_W - 12 && heroFontSize > 96) {
+  while (ctx.measureText(heroWord).width > CONTENT_W - 12 && heroFontSize > 108) {
     heroFontSize -= 4;
     ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
   }
   // Pengaman ekstra jika kata 15 karakter semua huruf lebar (mis. WWW...)
-  while (ctx.measureText(heroWord).width > CONTENT_W - 12 && heroFontSize > 64) {
+  while (ctx.measureText(heroWord).width > CONTENT_W - 12 && heroFontSize > 68) {
     heroFontSize -= 4;
     ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
   }
   const heroWordH = Math.round(heroFontSize * 1.04);
-  const focalH = scriptLabelH + 8 + heroWordH;
+  const focalH = scriptLabelH + 10 + heroWordH;
 
   // Section label metrics
-  const labelFontSize = 26;
-  const labelLineH = 32;
+  const labelFontSize = 32;
+  const labelLineH = 38;
 
-  // Momen Terbaik (42px SemiBold, line-height 1.3 -> 55px)
-  const bestFontSize = 42;
-  const bestLineH = Math.round(bestFontSize * 1.3); // 55px
+  // Momen Terbaik (52px SemiBold, line-height 1.28 -> 67px)
+  const bestFontSize = 52;
+  const bestLineH = Math.round(bestFontSize * 1.28); // 67px
   ctx.font = `600 ${bestFontSize}px "Plus Jakarta Sans", sans-serif`;
   const bestLines = wrapText(ctx, data.bestMoment || '—', CONTENT_W, 4);
-  const bestBlockH = labelLineH + 14 + Math.max(1, bestLines.length) * bestLineH;
+  const bestBlockH = labelLineH + 16 + Math.max(1, bestLines.length) * bestLineH;
 
-  // Blok Lagu Tahun Ini (cover 124x124, title 40px Bold, artist 30px, bar 6px)
+  // Blok Lagu Tahun Ini (cover 144x144, title 48px Bold, artist 36px, bar 8px)
   const songDisplay = resolveSongDisplay(data.song, lang);
-  const coverSize = 124;
-  const songGapX = 28;
+  const coverSize = 144;
+  const songGapX = 32;
   const songInfoW = CONTENT_W - coverSize - songGapX;
-  const songTitleFont = 40;
-  const songTitleLineH = 48;
+  const songTitleFont = 48;
+  const songTitleLineH = 56;
   ctx.font = `700 ${songTitleFont}px "Plus Jakarta Sans", sans-serif`;
   const songTitleLines = wrapText(ctx, songDisplay.title, songInfoW, 2);
-  ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '500 36px "Plus Jakarta Sans", sans-serif';
   const songArtistLines = wrapText(ctx, songDisplay.artist, songInfoW, 1);
-  const songTextStackH = songTitleLines.length * songTitleLineH + 8 + 34 + 20 + 6;
+  const songTextStackH = songTitleLines.length * songTitleLineH + 8 + 42 + 22 + 8;
   const songBodyH = Math.max(coverSize, songTextStackH);
-  const songBlockH = labelLineH + 16 + songBodyH;
+  const songBlockH = labelLineH + 18 + songBodyH;
 
-  // Grid 2 Kolom (Pelajaran terbesar | Yang bikin bangga — 34px, line-height 1.35 -> 46px)
+  // Grid 2 Kolom (Pelajaran terbesar | Yang bikin bangga — 42px, line-height 1.32 -> 55px)
   const colGap = 52;
   const colW = (CONTENT_W - colGap) / 2; // 438px
-  const gridFontSize = 34;
-  const gridLineH = Math.round(gridFontSize * 1.35); // 46px
+  const gridFontSize = 42;
+  const gridLineH = Math.round(gridFontSize * 1.32); // 55px
   ctx.font = `500 ${gridFontSize}px "Plus Jakarta Sans", sans-serif`;
   const lessonLines = wrapText(ctx, data.biggestLesson || '—', colW, 5);
   const proudLines = wrapText(ctx, data.proudMoment || '—', colW, 5);
   const maxGridLines = Math.max(1, lessonLines.length, proudLines.length);
-  const gridBlockH = labelLineH + 14 + maxGridLines * gridLineH;
+  const gridBlockH = labelLineH + 16 + maxGridLines * gridLineH;
 
   // Kotak Surat Pendek (dinamis: paddingAtas + tinggiHeader + tinggiTeksIsi + paddingBawah)
   const letter = data.letter;
-  const notePadTop = 32;
-  const notePadBottom = 34;
-  const notePadLeft = 40;
-  const notePadRight = 36;
-  const letterLineH = Math.round(34 * 1.4); // 48px
+  const notePadTop = 36;
+  const notePadBottom = 38;
+  const notePadLeft = 44;
+  const notePadRight = 40;
+  const letterFontSize = 40;
+  const letterLineH = Math.round(letterFontSize * 1.38); // 55px
   let letterHeaderLine = '';
   let letterLines: string[] = [];
   let letterBlockH = 0;
 
   if (letter) {
-    ctx.font = 'italic 400 40px "Instrument Serif", Georgia, serif';
+    ctx.font = 'italic 400 48px "Instrument Serif", Georgia, serif';
     const fallbackGreet = lang === 'en' ? 'Dear you,' : 'Untuk kamu,';
     letterHeaderLine =
-      wrapText(ctx, formatLetterGreeting(letter, lang), CONTENT_W - notePadLeft - notePadRight - 46, 1)[0] ??
+      wrapText(ctx, formatLetterGreeting(letter, lang), CONTENT_W - notePadLeft - notePadRight - 52, 1)[0] ??
       fallbackGreet;
-    ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
+    ctx.font = `500 ${letterFontSize}px "Plus Jakarta Sans", sans-serif`;
     letterLines = wrapText(ctx, letter.body, CONTENT_W - notePadLeft - notePadRight, 5);
     const letterTextH = Math.max(1, letterLines.length) * letterLineH;
-    letterBlockH = notePadTop + 44 + 14 + letterTextH + notePadBottom;
+    letterBlockH = notePadTop + 54 + 16 + letterTextH + notePadBottom;
   }
 
-  // Footer ("Tulis harapanmu di Skyear 2026" 30px SemiBold + URL 32px Bold)
-  const footerH = 36 + 10 + 40;
+  // Footer ("Tulis harapanmu di Skyear 2026" 36px SemiBold + URL 40px Bold)
+  const footerH = 44 + 12 + 48;
 
-  // Hitung total tinggi & jarak antar-section yang rapat (44px–52px), otomatis mengecil jika penuh
+  // Hitung total tinggi & jarak antar-section, otomatis mengecil (lalu scale-down) jika penuh
   const safeHeight = CARD_HEIGHT - SAFE_TOP - SAFE_BOTTOM; // 1530px
   const gapCount = letter ? 6 : 5;
   const computeTotalHeight = (gap: number) =>
@@ -639,18 +641,18 @@ export function renderCardToCanvas(
     footerH +
     gapCount * gap;
 
-  let sectionGap = 50;
+  let sectionGap = 58;
   let totalContentH = computeTotalHeight(sectionGap);
   if (totalContentH > safeHeight) {
-    sectionGap = 40;
+    sectionGap = 48;
     totalContentH = computeTotalHeight(sectionGap);
   }
   if (totalContentH > safeHeight) {
-    sectionGap = 32;
+    sectionGap = 38;
     totalContentH = computeTotalHeight(sectionGap);
   }
   if (totalContentH > safeHeight) {
-    sectionGap = 24;
+    sectionGap = 28;
     totalContentH = computeTotalHeight(sectionGap);
   }
 
@@ -678,12 +680,12 @@ export function renderCardToCanvas(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.font = '800 50px "Syne", sans-serif';
+  ctx.font = '800 66px "Syne", sans-serif';
   ctx.fillStyle = palette.ink;
   ctx.fillText('SKYEAR', CARD_WIDTH / 2, cursorY);
-  cursorY += headerWordmarkH + 10;
+  cursorY += headerWordmarkH + 12;
 
-  ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '500 36px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = palette.inkSecondary;
   ctx.fillText(subHeader, CARD_WIDTH / 2, cursorY);
   cursorY += headerSubH + halfGap;
@@ -696,10 +698,10 @@ export function renderCardToCanvas(
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.font = '600 46px "Caveat", cursive';
+  ctx.font = '600 58px "Caveat", cursive';
   ctx.fillStyle = palette.inkSecondary;
   ctx.fillText(copy.focalLabel, CARD_WIDTH / 2, cursorY);
-  cursorY += scriptLabelH + 8;
+  cursorY += scriptLabelH + 10;
 
   ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
@@ -707,9 +709,9 @@ export function renderCardToCanvas(
   cursorY += heroWordH + halfGap;
   ctx.restore();
 
-  drawRule(ctx, MARGIN_X, CARD_WIDTH / 2 - 34, cursorY, palette.rule);
-  drawFourPointStar(ctx, CARD_WIDTH / 2, cursorY, 12, palette.accent, 0.95);
-  drawRule(ctx, CARD_WIDTH / 2 + 34, CARD_WIDTH - MARGIN_X, cursorY, palette.rule);
+  drawRule(ctx, MARGIN_X, CARD_WIDTH / 2 - 38, cursorY, palette.rule);
+  drawFourPointStar(ctx, CARD_WIDTH / 2, cursorY, 14, palette.accent, 0.95);
+  drawRule(ctx, CARD_WIDTH / 2 + 38, CARD_WIDTH - MARGIN_X, cursorY, palette.rule);
   cursorY += halfGap;
 
   // 3) Momen Terbaik
@@ -719,7 +721,7 @@ export function renderCardToCanvas(
   ctx.font = `600 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
   ctx.fillText(copy.bestMomentLabel, MARGIN_X, cursorY);
-  cursorY += labelLineH + 14;
+  cursorY += labelLineH + 16;
 
   ctx.font = `600 ${bestFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.ink;
@@ -732,14 +734,14 @@ export function renderCardToCanvas(
   drawRule(ctx, MARGIN_X, CARD_WIDTH - MARGIN_X, cursorY, palette.rule);
   cursorY += halfGap;
 
-  // 4) Blok Lagu Tahun Ini (cover 124x124, title 40px, artist 30px, bar 6px)
+  // 4) Blok Lagu Tahun Ini (cover 144x144, title 48px, artist 36px, bar 8px)
   ctx.save();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.font = `600 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
   ctx.fillText(copy.songLabel, MARGIN_X, cursorY);
-  cursorY += labelLineH + 16;
+  cursorY += labelLineH + 18;
 
   const coverY = cursorY + Math.round((songBodyH - coverSize) / 2);
   drawArtworkOrFallback(ctx, MARGIN_X, coverY, coverSize, palette, artworkImage);
@@ -754,22 +756,22 @@ export function renderCardToCanvas(
   });
   songCursorY += songTitleLines.length * songTitleLineH + 8;
 
-  ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '500 36px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = palette.inkSecondary;
   if (songArtistLines[0]) {
     ctx.fillText(songArtistLines[0], infoX, songCursorY);
   }
-  songCursorY += 34 + 20;
+  songCursorY += 42 + 22;
 
-  // Progress bar 6px
-  drawRoundedRectPath(ctx, infoX, songCursorY, songInfoW, 6, 3);
+  // Progress bar 8px
+  drawRoundedRectPath(ctx, infoX, songCursorY, songInfoW, 8, 4);
   ctx.fillStyle = palette.rule;
   ctx.fill();
-  drawRoundedRectPath(ctx, infoX, songCursorY, songInfoW * 0.44, 6, 3);
+  drawRoundedRectPath(ctx, infoX, songCursorY, songInfoW * 0.44, 8, 4);
   ctx.fillStyle = palette.accent;
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(infoX + songInfoW * 0.44, songCursorY + 3, 9, 0, Math.PI * 2);
+  ctx.arc(infoX + songInfoW * 0.44, songCursorY + 4, 11, 0, Math.PI * 2);
   ctx.fillStyle = palette.accent;
   ctx.fill();
 
@@ -802,7 +804,7 @@ export function renderCardToCanvas(
   // Right: Yang bikin bangga
   ctx.fillText(copy.proudLabel, rightColX, cursorY);
 
-  const gridBodyY = cursorY + labelLineH + 14;
+  const gridBodyY = cursorY + labelLineH + 16;
   ctx.font = `500 ${gridFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.ink;
   lessonLines.forEach((line, idx) => {
@@ -838,20 +840,20 @@ export function renderCardToCanvas(
     ctx.fill();
 
     // Ikon amplop kecil
-    drawEnvelopeGlyph(ctx, MARGIN_X + CONTENT_W - 60, noteY + notePadTop + 6, 28, 19, palette.accent);
+    drawEnvelopeGlyph(ctx, MARGIN_X + CONTENT_W - 64, noteY + notePadTop + 10, 32, 22, palette.accent);
 
-    // Header surat: Instrument Serif Italic 40px
+    // Header surat: Instrument Serif Italic 48px
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = 'italic 400 40px "Instrument Serif", Georgia, serif';
+    ctx.font = 'italic 400 48px "Instrument Serif", Georgia, serif';
     ctx.fillStyle = palette.accent;
     ctx.fillText(letterHeaderLine, MARGIN_X + notePadLeft, noteY + notePadTop);
 
-    // Isi surat: Plus Jakarta Sans 34px (#F1F5F9 on dark)
-    ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
+    // Isi surat: Plus Jakarta Sans 40px (#F1F5F9 on dark)
+    ctx.font = `500 ${letterFontSize}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillStyle = palette.inkLetter;
     letterLines.forEach((line, idx) => {
-      ctx.fillText(line, MARGIN_X + notePadLeft, noteY + notePadTop + 44 + 14 + idx * letterLineH);
+      ctx.fillText(line, MARGIN_X + notePadLeft, noteY + notePadTop + 54 + 16 + idx * letterLineH);
     });
     ctx.restore();
 
@@ -860,24 +862,24 @@ export function renderCardToCanvas(
     cursorY += halfGap;
   }
 
-  // 7) Footer ("Tulis harapanmu di Skyear 2026" 30px SemiBold + PUBLIC_SITE_URL 32px Bold)
+  // 7) Footer ("Tulis harapanmu di Skyear 2026" 36px SemiBold + PUBLIC_SITE_URL 40px Bold)
   drawRule(ctx, MARGIN_X, CARD_WIDTH - MARGIN_X, cursorY, palette.rule);
   cursorY += halfGap;
 
   ctx.save();
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.font = '600 30px "Plus Jakarta Sans", sans-serif';
+  ctx.font = '600 36px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = palette.ink;
   ctx.fillText(copy.footerCta, MARGIN_X, cursorY);
 
-  ctx.font = '700 32px "JetBrains Mono", monospace';
+  ctx.font = '700 40px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.accent;
-  ctx.fillText(PUBLIC_SITE_URL, MARGIN_X, cursorY + 46);
+  ctx.fillText(PUBLIC_SITE_URL, MARGIN_X, cursorY + 56);
 
   // Decorative paired stars on right
-  drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 24, cursorY + 42, 22, palette.accent, 0.92);
-  drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 66, cursorY + 18, 9, palette.star, 0.62);
+  drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 24, cursorY + 50, 26, palette.accent, 0.92);
+  drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 72, cursorY + 22, 11, palette.star, 0.62);
   ctx.restore();
 
   // Tutup transform fitScale (jika aktif)

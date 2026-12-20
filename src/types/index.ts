@@ -21,7 +21,7 @@ export const FIELD_LIMITS = {
 
 export const MAX_VISIBLE_STARS = 80;
 export const MAX_WISHES_PER_HOUR = 2;
-export const PUBLIC_SITE_URL = 'skyear2026.yylabs.my.id';
+export const PUBLIC_SITE_URL = 'skyear.yylabs.my.id';
 export const NEW_YEAR_2027_MS = new Date('2027-01-01T00:00:00+07:00').getTime();
 
 export type ModerationErrorCode =

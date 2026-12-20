@@ -53,7 +53,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
   const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
   try {
-    const incomingUrl = new URL(req.url ?? '/api/songs', 'https://skyear2026.yylabs.my.id');
+    const incomingUrl = new URL(req.url ?? '/api/songs', 'https://skyear.yylabs.my.id');
     const q = (incomingUrl.searchParams.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH);
 
     if (q.length < 2) {

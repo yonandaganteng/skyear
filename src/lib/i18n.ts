@@ -1,4 +1,4 @@
-import type { Lang, ModerationErrorCode, ModerationErrorMeta } from '../types';
+import { PUBLIC_SITE_URL, type Lang, type ModerationErrorCode, type ModerationErrorMeta } from '../types';
 
 export const LANG_STORAGE_KEY = 'skyear_lang';
 export const DEFAULT_LANG: Lang = 'id';
@@ -264,7 +264,7 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       pngSaved: 'PNG tersimpan',
       pngError: 'Gagal menyimpan PNG. Coba tekan tombol simpan sekali lagi.',
       shareTitle: 'Skyear 2026 Wrapped',
-      shareText: 'skyear2026.yylabs.my.id',
+      shareText: PUBLIC_SITE_URL,
       continuePrompt: 'Setelah menyimpan kartumu, mau titip satu doa di langit bersama?',
       continueToSky: 'Lanjut ke langit 2027',
     },
@@ -453,7 +453,7 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       pngSaved: 'PNG saved',
       pngError: 'Could not save PNG. Please tap download again.',
       shareTitle: 'Skyear 2026 Wrapped',
-      shareText: 'skyear2026.yylabs.my.id',
+      shareText: PUBLIC_SITE_URL,
       continuePrompt: 'Saved your card? Leave a wish shining in the shared sky.',
       continueToSky: 'Continue to 2027 Sky',
     },
