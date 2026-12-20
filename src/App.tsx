@@ -33,6 +33,7 @@ const WIZARD_LAST_STEP = 6;
 
 interface HistorySnapshot {
   skyear: true;
+  depth: number;
   view: AppView;
   wizardStep: number;
   wishModal: boolean;
@@ -89,12 +90,21 @@ export const App: React.FC = () => {
 
   // History API snapshot sync untuk Android hardware Back & iOS Safari swipe-back
   const historyDepthRef = useRef(0);
+  const tRef = useRef(t);
+  tRef.current = t;
 
-  const pushSnapshot = useCallback((snapshot: Omit<HistorySnapshot, 'skyear'>) => {
-    if (typeof window === 'undefined') return;
-    historyDepthRef.current += 1;
-    window.history.pushState({ skyear: true, ...snapshot } satisfies HistorySnapshot, '');
-  }, []);
+  const pushSnapshot = useCallback(
+    (snapshot: Omit<HistorySnapshot, 'skyear' | 'depth'>) => {
+      if (typeof window === 'undefined') return;
+      const nextDepth = historyDepthRef.current + 1;
+      historyDepthRef.current = nextDepth;
+      window.history.pushState(
+        { skyear: true, depth: nextDepth, ...snapshot } satisfies HistorySnapshot,
+        ''
+      );
+    },
+    []
+  );
 
   const navigateBackOneStep = useCallback((fallback: () => void) => {
     if (
@@ -108,21 +118,50 @@ export const App: React.FC = () => {
     fallback();
   }, []);
 
-  useEffect(() => {
+  const unwindToLanding = useCallback(() => {
+    setIsWishModalOpen(false);
+    setWishState((prev) => ({ ...prev, selectedId: null }));
+    setView('landing');
+    setWizardStep(0);
+
     if (typeof window === 'undefined') return;
+    const depth = historyDepthRef.current;
+    if (window.history.state?.skyear === true && depth > 0) {
+      historyDepthRef.current = 0;
+      window.history.go(-depth);
+      return;
+    }
+
     const base: HistorySnapshot = {
       skyear: true,
+      depth: 0,
       view: 'landing',
       wizardStep: 0,
       wishModal: false,
       selectedId: null,
     };
     window.history.replaceState(base, '');
+    historyDepthRef.current = 0;
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const base: HistorySnapshot = {
+      skyear: true,
+      depth: 0,
+      view: 'landing',
+      wizardStep: 0,
+      wishModal: false,
+      selectedId: null,
+    };
+    window.history.replaceState(base, '');
+    historyDepthRef.current = 0;
 
     const handlePopState = (event: PopStateEvent) => {
-      historyDepthRef.current = Math.max(0, historyDepthRef.current - 1);
       const state = event.state as Partial<HistorySnapshot> | null;
       if (state && state.skyear === true) {
+        historyDepthRef.current =
+          typeof state.depth === 'number' ? Math.max(0, state.depth) : 0;
         setView(state.view ?? 'landing');
         setWizardStep(typeof state.wizardStep === 'number' ? state.wizardStep : 0);
         setIsWishModalOpen(Boolean(state.wishModal));
@@ -132,6 +171,7 @@ export const App: React.FC = () => {
         }));
         return;
       }
+      historyDepthRef.current = 0;
       setIsWishModalOpen(false);
       setWishState((prev) => ({ ...prev, selectedId: null }));
       setView('landing');
@@ -200,7 +240,7 @@ export const App: React.FC = () => {
         }));
       } catch {
         if (!active) return;
-        setToast(t.toasts.loadError);
+        setToast(tRef.current.toasts.loadError);
       }
     };
     void load();
@@ -208,7 +248,6 @@ export const App: React.FC = () => {
       active = false;
       ambientAudio.dispose();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleToggleAudio = useCallback(async () => {
@@ -290,13 +329,13 @@ export const App: React.FC = () => {
       // Hanya set selectedId — jangan pernah menghapus/memutasi array wishes saat tap
       setWishState((prev) => ({ ...prev, selectedId: wishId }));
       pushSnapshot({
-        view: 'landing',
+        view,
         wizardStep,
         wishModal: false,
         selectedId: wishId,
       });
     },
-    [pushSnapshot, wizardStep]
+    [pushSnapshot, view, wizardStep]
   );
 
   const handleWishSubmit = useCallback(
@@ -324,19 +363,11 @@ export const App: React.FC = () => {
           },
         };
       });
-      setIsWishModalOpen(false);
-      setView('landing');
-      setWizardStep(0);
-      pushSnapshot({
-        view: 'landing',
-        wizardStep: 0,
-        wishModal: false,
-        selectedId: null,
-      });
+      unwindToLanding();
       ambientAudio.playLaunchChime();
       setToast(t.toasts.wishCreated);
     },
-    [pushSnapshot, t.toasts.wishCreated]
+    [t.toasts.wishCreated, unwindToLanding]
   );
 
   const handleLaunchComplete = useCallback((wish: Wish) => {
@@ -449,10 +480,7 @@ export const App: React.FC = () => {
               else setView('landing');
             })
           }
-          onCancel={() => {
-            setView('landing');
-            setWizardStep(0);
-          }}
+          onCancel={unwindToLanding}
           onComplete={handleWrappedComplete}
         />
       )}
@@ -467,10 +495,7 @@ export const App: React.FC = () => {
               setView('wizard');
             })
           }
-          onBackToSky={() => {
-            setView('landing');
-            setWizardStep(0);
-          }}
+          onBackToSky={unwindToLanding}
           onOpenWishModal={handleOpenWishModal}
         />
       )}

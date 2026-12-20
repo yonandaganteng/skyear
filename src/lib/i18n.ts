@@ -18,13 +18,11 @@ export interface Dictionary {
   };
   landing: {
     socialProofPrefix: string;
-    socialProofSuffix: string;
     headlineStart: string;
     headlineMid: string;
     headlineEnd: string;
     headlineTail: string;
     subtitle: string;
-    countdownReached: string;
     celebrationTitle: string;
     celebrationSubtitle: string;
     countdownDays: string;
@@ -84,7 +82,6 @@ export interface Dictionary {
     preparingPng: string;
     pngSaved: string;
     pngError: string;
-    share: string;
     shareTitle: string;
     shareText: string;
     continuePrompt: string;
@@ -100,9 +97,11 @@ export interface Dictionary {
     lessonLabel: string;
     proudLabel: string;
     manualArtist: string;
+    coverAlt: (title: string) => string;
     footerCta: string;
   };
   wishModal: {
+    fieldLabel: string;
     title: string;
     subtitleQuota: (remaining: number, max: number) => string;
     rateLimitedBanner: (max: number, minutes: number) => string;
@@ -165,13 +164,11 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
     },
     landing: {
       socialProofPrefix: 'harapan sedang bersinar — ketuk bintang mana saja',
-      socialProofSuffix: '',
       headlineStart: 'Rekap ',
       headlineMid: '-mu, lalu',
       headlineEnd: 'terbangkan harapan ke langit ',
       headlineTail: '.',
       subtitle: 'Satu kartu rasi bintang untuk setahun penuh, dan satu doa yang ikut menyala bersama.',
-      countdownReached: 'Selamat datang di langit 2027',
       celebrationTitle: '✦ Selamat Tahun Baru 2027 ✦',
       celebrationSubtitle: 'Semoga setiap doa yang menyala di langit ini segera menemukan jalannya.',
       countdownDays: 'Hari',
@@ -266,11 +263,10 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       preparingPng: 'Membuat PNG...',
       pngSaved: 'PNG tersimpan',
       pngError: 'Gagal menyimpan PNG. Coba tekan tombol simpan sekali lagi.',
-      share: 'Bagikan ke Story',
       shareTitle: 'Skyear 2026 Wrapped',
       shareText: 'skyear2026.yylabs.my.id',
       continuePrompt: 'Setelah menyimpan kartumu, mau titip satu doa di langit bersama?',
-      continueToSky: 'Lanjut ke Langit 2027',
+      continueToSky: 'Lanjut ke langit 2027',
     },
     card: {
       wrappedPlain: '2026 wrapped',
@@ -282,9 +278,11 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       lessonLabel: 'Pelajaran terbesar',
       proudLabel: 'Yang bikin bangga',
       manualArtist: 'Pilihan 2026',
+      coverAlt: (title) => `Sampul album ${title}`,
       footerCta: 'Tulis harapanmu di Skyear 2026',
     },
     wishModal: {
+      fieldLabel: 'Harapan',
       title: 'Tulis satu harapan buat 2027',
       subtitleQuota: (remaining, max) => `Anonim, tanpa login. Tersisa ${remaining}/${max} kiriman jam ini.`,
       rateLimitedBanner: (max, minutes) =>
@@ -355,13 +353,11 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
     },
     landing: {
       socialProofPrefix: 'wishes shining above — tap any star',
-      socialProofSuffix: '',
       headlineStart: 'Wrap up your ',
       headlineMid: ', then',
       headlineEnd: 'send a wish to the ',
       headlineTail: ' sky.',
       subtitle: 'One starlit keepsake card for your year, and one wish shining alongside others.',
-      countdownReached: 'Welcome to the 2027 sky',
       celebrationTitle: '✦ Happy New Year 2027 ✦',
       celebrationSubtitle: 'May every wish glowing beneath this sky find its way to you.',
       countdownDays: 'days',
@@ -456,7 +452,6 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       preparingPng: 'Rendering PNG...',
       pngSaved: 'PNG saved',
       pngError: 'Could not save PNG. Please tap download again.',
-      share: 'Share Card',
       shareTitle: 'Skyear 2026 Wrapped',
       shareText: 'skyear2026.yylabs.my.id',
       continuePrompt: 'Saved your card? Leave a wish shining in the shared sky.',
@@ -472,9 +467,11 @@ export const TRANSLATIONS: Record<Lang, Dictionary> = {
       lessonLabel: 'Biggest lesson',
       proudLabel: 'Proudest moment',
       manualArtist: '2026 Pick',
+      coverAlt: (title) => `Album cover for ${title}`,
       footerCta: 'Leave your wish on Skyear 2026',
     },
     wishModal: {
+      fieldLabel: 'Wish',
       title: 'Write one wish for 2027',
       subtitleQuota: (remaining, max) => `Anonymous, no login. ${remaining}/${max} wishes left this hour.`,
       rateLimitedBanner: (max, minutes) =>

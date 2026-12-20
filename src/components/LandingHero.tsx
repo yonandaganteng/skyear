@@ -161,7 +161,6 @@ export const LandingHero: React.FC<LandingHeroProps> = ({
               {formattedTotal}
             </strong>{' '}
             {t.landing.socialProofPrefix}
-            {t.landing.socialProofSuffix}
           </span>
         </div>
 

@@ -177,6 +177,28 @@ function drawRoundedRectPath(
   ctx.closePath();
 }
 
+function splitTokenByWidth(
+  ctx: CanvasRenderingContext2D,
+  token: string,
+  maxWidth: number
+): string[] {
+  if (!token || ctx.measureText(token).width <= maxWidth) return [token];
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const ch of Array.from(token)) {
+    const candidate = current + ch;
+    if (current && ctx.measureText(candidate).width > maxWidth) {
+      chunks.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 function wrapText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -204,22 +226,35 @@ function wrapText(
 
       if (ctx.measureText(candidate).width <= maxWidth) {
         current = candidate;
-      } else {
-        if (current) {
-          lines.push(current);
-          if (lines.length === maxLines) {
-            truncated = true;
-            break;
-          }
-          current = word;
-        } else {
-          lines.push(word);
-          if (lines.length === maxLines) {
-            truncated = true;
-            break;
-          }
-          current = '';
+        continue;
+      }
+
+      if (current) {
+        lines.push(current);
+        current = '';
+        if (lines.length === maxLines) {
+          truncated = true;
+          break;
         }
+      }
+
+      if (ctx.measureText(word).width <= maxWidth) {
+        current = word;
+      } else {
+        const parts = splitTokenByWidth(ctx, word, maxWidth);
+        for (let k = 0; k < parts.length; k += 1) {
+          const isLastPart = k === parts.length - 1;
+          if (!isLastPart) {
+            lines.push(parts[k]);
+            if (lines.length === maxLines) {
+              truncated = true;
+              break;
+            }
+          } else {
+            current = parts[k];
+          }
+        }
+        if (truncated) break;
       }
     }
 
@@ -496,7 +531,7 @@ export function renderCardToCanvas(
   const palette = THEME_PALETTES[theme];
   const rand = createSeededRandom(`${data.name}-${data.wordOf2026}-${data.bestMoment}-${theme}`);
   const cleanName = data.name.trim();
-  const subHeader = cleanName ? copy.wrappedBy(cleanName) : copy.wrappedPlain;
+  const rawSubHeader = cleanName ? copy.wrappedBy(cleanName) : copy.wrappedPlain;
 
   drawStarAtlasBackdrop(ctx, palette, theme, rand);
 
@@ -508,6 +543,8 @@ export function renderCardToCanvas(
   const headerWordmarkH = 54;
   const headerSubH = 36;
   const headerH = headerWordmarkH + 10 + headerSubH;
+  ctx.font = '500 30px "Plus Jakarta Sans", sans-serif';
+  const subHeader = wrapText(ctx, rawSubHeader, CONTENT_W, 1)[0] ?? copy.wrappedPlain;
 
   // Focal Point ("satu kata untuk 2026" + auto-fit 96px–124px ExtraBold)
   const scriptLabelH = 50;
@@ -617,15 +654,23 @@ export function renderCardToCanvas(
     totalContentH = computeTotalHeight(sectionGap);
   }
 
-  // Pusatkan seluruh blok secara vertikal di dalam IG Story safe zone [180..1710]
+  // Pusatkan seluruh blok secara vertikal & jaga agar tidak pernah keluar safe zone [180..1710]
+  const fitScale = totalContentH > safeHeight ? safeHeight / totalContentH : 1;
   const startY =
     totalContentH <= safeHeight
       ? SAFE_TOP + Math.round((safeHeight - totalContentH) / 2)
       : SAFE_TOP;
 
   // ============================================================
-  // PASS 2: DRAW DENGAN cursorY DINAMIS
+  // PASS 2: DRAW DENGAN cursorY DINAMIS (+ auto scale-down bila penuh maksimal)
   // ============================================================
+  ctx.save();
+  if (fitScale < 1) {
+    ctx.translate(CARD_WIDTH / 2, startY);
+    ctx.scale(fitScale, fitScale);
+    ctx.translate(-CARD_WIDTH / 2, -startY);
+  }
+
   let cursorY = startY;
   const halfGap = Math.round(sectionGap / 2);
 
@@ -834,6 +879,9 @@ export function renderCardToCanvas(
   drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 24, cursorY + 42, 22, palette.accent, 0.92);
   drawFourPointStar(ctx, CARD_WIDTH - MARGIN_X - 66, cursorY + 18, 9, palette.star, 0.62);
   ctx.restore();
+
+  // Tutup transform fitScale (jika aktif)
+  ctx.restore();
 }
 
 function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
@@ -859,12 +907,14 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 export async function exportWrappedCardPng(
   data: WrappedData,
   theme: CardTheme = data.theme,
-  lang: Lang = 'id'
+  lang: Lang = 'id',
+  preloadedArtwork?: HTMLImageElement | null
 ): Promise<Blob> {
   await ensureCardFontsLoaded();
 
   const artworkUrl = resolveSongDisplay(data.song, lang).artworkUrl;
-  const artworkImage = await loadArtworkImage(artworkUrl, 3000);
+  const artworkImage =
+    preloadedArtwork ?? (await loadArtworkImage(artworkUrl, 3000));
   const canvas = document.createElement('canvas');
   renderCardToCanvas(canvas, data, theme, artworkImage, lang);
 

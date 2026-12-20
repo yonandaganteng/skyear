@@ -131,7 +131,7 @@ const WA_KEYWORD_REGEX =
   /\b(?:wa|whatsapp|w\.a|whatapp|japri|chat\s*me|hubungi\s*(?:saya|aku|kami|no|nomor)|open\s*bo|slot\s*gacor|judi\s*online|maxwin|zeus\s*gacor|pinjol|dm\s*(?:me|ig|aja|saya|aku))\b/i;
 
 const PHONE_REGEX =
-  /(?:(?:\+|00)?62[\s.\-()]*|0)8(?:[\s.\-()]*\d){7,12}\b|(?:\d[\s.\-()]*){9,15}/;
+  /(?:(?:\+|00)?62[\s.\-()]*|0)8(?:[\s.\-()]*\d){7,12}\b|(?:\+|00)[1-9](?:[\s.\-()]*\d){7,14}\b|\b0[2-9](?:[\s.\-()]*\d){7,12}\b|\b8\d{2}[\s.\-]\d{3,4}[\s.\-]\d{3,4}\b|\b\d{3,4}[.\-]\d{3,4}[.\-]\d{3,4}\b|\b\d{9,15}\b/;
 
 // Deteksi username / mention media sosial (@username, ig: ..., tiktok: ...)
 const HANDLE_REGEX =

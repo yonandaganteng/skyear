@@ -49,7 +49,7 @@ export const WishModal: React.FC<WishModalProps> = ({ isOpen, onClose, onSubmit 
   if (!isOpen) return null;
 
   const isInvalid = liveCheck !== null && !liveCheck.isValid;
-  const fieldName = lang === 'en' ? 'Wish' : 'Harapan';
+  const fieldName = t.wishModal.fieldLabel;
 
   const liveErrorMessage =
     isInvalid && liveCheck?.errorCode

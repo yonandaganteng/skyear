@@ -233,11 +233,14 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   useEffect(() => {
     return () => {
       stopPreview();
+      if (audioRef.current) {
+        audioRef.current = null;
+      }
       enrichAbortRef.current?.abort();
     };
   }, [stopPreview]);
 
-  // Debounced iTunes Search API (350ms + AbortController, country=ID untuk lagu global & Indonesia)
+  // Debounced Deezer search via /api/songs (350ms + AbortController + JSONP fallback)
   useEffect(() => {
     if (current.kind !== 'song' || form.songMeta) {
       setSearchResults([]);
@@ -592,7 +595,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                 {form.songMeta.artworkUrl ? (
                   <img
                     src={form.songMeta.artworkUrl}
-                    alt={`Cover ${form.songMeta.title}`}
+                    alt={t.card.coverAlt(form.songMeta.title)}
                     className="h-14 w-14 shrink-0 rounded-xl border border-white/10 object-cover"
                   />
                 ) : (

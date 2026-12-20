@@ -8,6 +8,14 @@ import type {
   WishInsertDto,
 } from '../types';
 import { FIELD_LIMITS, MAX_VISIBLE_STARS } from '../types';
+import {
+  getWishRateLimitStatus,
+  recordWishSubmissionTimestamp,
+  validateWishSubmission,
+} from './moderation';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class WishServiceError extends Error {
   public readonly code: ModerationErrorCode | 'NETWORK';
@@ -20,11 +28,6 @@ export class WishServiceError extends Error {
     this.meta = meta;
   }
 }
-import {
-  getWishRateLimitStatus,
-  recordWishSubmissionTimestamp,
-  validateWishSubmission,
-} from './moderation';
 
 const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ?? '';
@@ -371,16 +374,20 @@ export async function fetchWishes(
 
     const pool = ((data as WishDto[]) ?? []).map(mapWishDtoToDomain);
     const poolIds = new Set(pool.map((w) => w.id));
-    const missingPinned = pinnedIds.filter((id) => !poolIds.has(id) && !id.startsWith('local-'));
+    const missingPinned = pinnedIds.filter(
+      (id) => !poolIds.has(id) && UUID_REGEX.test(id)
+    );
 
     // Pastikan bintang milik user tetap ikut terambil meski sudah melewati batas 320 terbaru
     if (missingPinned.length > 0) {
-      const { data: extraData } = await supabase
+      const { data: extraData, error: extraError } = await supabase
         .from('wishes')
         .select('*')
         .in('id', missingPinned)
         .eq('is_hidden', false);
-      if (Array.isArray(extraData)) {
+      if (extraError) {
+        console.error('[Skyear 2026] Gagal memuat bintang milik user:', extraError.message);
+      } else if (Array.isArray(extraData)) {
         for (const dto of extraData as WishDto[]) {
           pool.push(mapWishDtoToDomain(dto));
         }

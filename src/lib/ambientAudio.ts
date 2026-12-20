@@ -13,7 +13,21 @@ export class AmbientAudioEngine {
   private droneOscillators: OscillatorNode[] = [];
   private lfoOsc: OscillatorNode | null = null;
   private chimeTimer: number | null = null;
+  private pendingTimers = new Set<number>();
   private playing = false;
+
+  private scheduleOneShot(fn: () => void, delayMs: number): void {
+    const id = window.setTimeout(() => {
+      this.pendingTimers.delete(id);
+      fn();
+    }, delayMs);
+    this.pendingTimers.add(id);
+  }
+
+  private clearPendingTimers(): void {
+    this.pendingTimers.forEach((id) => window.clearTimeout(id));
+    this.pendingTimers.clear();
+  }
 
   public get isPlaying(): boolean {
     return this.playing;
@@ -153,6 +167,8 @@ export class AmbientAudioEngine {
       this.chimeTimer = null;
     }
 
+    this.clearPendingTimers();
+
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
@@ -173,14 +189,14 @@ export class AmbientAudioEngine {
     if (!this.playing || !this.ctx || this.ctx.state !== 'running') return;
     const notes = [523.25, 659.25, 783.99, 1046.5];
     notes.forEach((freq, i) => {
-      window.setTimeout(() => this.playTone(freq, 0.06, 2.1), i * 110);
+      this.scheduleOneShot(() => this.playTone(freq, 0.06, 2.1), i * 110);
     });
   }
 
   public playAamiinChime(): void {
     if (!this.playing || !this.ctx || this.ctx.state !== 'running') return;
     this.playTone(659.25, 0.055, 1.8);
-    window.setTimeout(() => this.playTone(987.77, 0.05, 2.2), 120);
+    this.scheduleOneShot(() => this.playTone(987.77, 0.05, 2.2), 120);
   }
 
   public dispose(): void {

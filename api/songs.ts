@@ -1,5 +1,8 @@
 // Vercel Serverless Function untuk Deezer Public Search API.
-// Menghindari error CORS dan redirect protokol custom `musics://` dari Apple iTunes.
+// Proxy same-origin untuk menghindari kendala CORS di browser.
+
+const MAX_QUERY_LENGTH = 80;
+const UPSTREAM_TIMEOUT_MS = 5000;
 
 interface ApiRequest {
   url?: string;
@@ -30,20 +33,31 @@ export interface SongResultDto {
   previewUrl: string;
 }
 
-function sendJson(res: ApiResponse, results: SongResultDto[]): void {
-  res.statusCode = 200;
+function sendJson(
+  res: ApiResponse,
+  statusCode: number,
+  body: { results: SongResultDto[]; error?: string },
+  cacheable = statusCode === 200
+): void {
+  res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-  res.end(JSON.stringify({ results }));
+  res.setHeader(
+    'Cache-Control',
+    cacheable ? 's-maxage=300, stale-while-revalidate=600' : 'no-store'
+  );
+  res.end(JSON.stringify(body));
 }
 
 export default async function handler(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
   try {
     const incomingUrl = new URL(req.url ?? '/api/songs', 'https://skyear2026.yylabs.my.id');
-    const q = (incomingUrl.searchParams.get('q') ?? '').trim();
+    const q = (incomingUrl.searchParams.get('q') ?? '').trim().slice(0, MAX_QUERY_LENGTH);
 
     if (q.length < 2) {
-      sendJson(res, []);
+      sendJson(res, 200, { results: [] });
       return;
     }
 
@@ -54,13 +68,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
 
     const endpoint = `https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=${limit}`;
     const response = await fetch(endpoint, {
+      signal: controller.signal,
       headers: {
         Accept: 'application/json',
       },
     });
 
     if (!response.ok) {
-      sendJson(res, []);
+      sendJson(res, 502, { results: [], error: 'upstream_error' }, false);
       return;
     }
 
@@ -76,8 +91,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse): Promis
       }))
       .filter((item) => Boolean(item.title && item.artist));
 
-    sendJson(res, results);
+    sendJson(res, 200, { results });
   } catch {
-    sendJson(res, []);
+    sendJson(res, 502, { results: [], error: 'upstream_error' }, false);
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

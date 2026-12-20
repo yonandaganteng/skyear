@@ -93,6 +93,8 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current.removeAttribute('src');
+        audioRef.current.load();
+        audioRef.current = null;
       }
     };
   }, []);
@@ -134,7 +136,7 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
     setIsExporting(true);
     setExportState('idle');
     try {
-      const blob = await exportWrappedCardPng(data, selectedTheme, lang);
+      const blob = await exportWrappedCardPng(data, selectedTheme, lang, artworkImage);
       downloadBlob(blob, SHARE_FILENAME);
       setExportState('done');
       window.setTimeout(() => setExportState('idle'), 3000);
@@ -150,7 +152,7 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
     setIsExporting(true);
     setExportState('idle');
     try {
-      const blob = await exportWrappedCardPng(data, selectedTheme, lang);
+      const blob = await exportWrappedCardPng(data, selectedTheme, lang, artworkImage);
       const file = new File([blob], SHARE_FILENAME, { type: 'image/png' });
 
       if (navigator.canShare?.({ files: [file] })) {
@@ -243,7 +245,7 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
               {songDisplay.artworkUrl && artworkImage ? (
                 <img
                   src={songDisplay.artworkUrl}
-                  alt={`Cover ${songDisplay.title}`}
+                  alt={t.card.coverAlt(songDisplay.title)}
                   className="h-12 w-12 shrink-0 rounded-xl border border-white/10 object-cover"
                 />
               ) : (
