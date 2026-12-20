@@ -11,7 +11,7 @@ import {
   Share2,
 } from 'lucide-react';
 import type { CardTheme, WrappedData } from '../types';
-import { CARD_THEMES, resolveSongDisplay } from '../types';
+import { CARD_THEMES, PUBLIC_SITE_URL, resolveSongDisplay } from '../types';
 import {
   downloadBlob,
   ensureCardFontsLoaded,
@@ -155,7 +155,7 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           title: 'Skyear 2026 — Rekap 2026',
-          text: `Satu kata untuk 2026: ${data.wordOf2026}. Tulis harapanmu di Skyear 2026`,
+          text: `Satu kata untuk 2026: ${data.wordOf2026}. Tulis harapanmu di ${PUBLIC_SITE_URL}`,
           files: [file],
         });
       } else {

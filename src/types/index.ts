@@ -19,6 +19,7 @@ export const FIELD_LIMITS = {
 
 export const MAX_VISIBLE_STARS = 80;
 export const MAX_WISHES_PER_HOUR = 2;
+export const PUBLIC_SITE_URL = 'skyear2026.yylabs.my.id';
 
 // --- 1. External DTOs (persistence / Supabase wire format) ---
 
