@@ -1,6 +1,25 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import type { NewWishInput, Wish, WishDto, WishInsertDto } from '../types';
+import type {
+  ModerationErrorCode,
+  ModerationErrorMeta,
+  NewWishInput,
+  Wish,
+  WishDto,
+  WishInsertDto,
+} from '../types';
 import { FIELD_LIMITS, MAX_VISIBLE_STARS } from '../types';
+
+export class WishServiceError extends Error {
+  public readonly code: ModerationErrorCode | 'NETWORK';
+  public readonly meta?: ModerationErrorMeta;
+
+  constructor(code: ModerationErrorCode | 'NETWORK', meta?: ModerationErrorMeta) {
+    super(code);
+    this.name = 'WishServiceError';
+    this.code = code;
+    this.meta = meta;
+  }
+}
 import {
   getWishRateLimitStatus,
   recordWishSubmissionTimestamp,
@@ -24,6 +43,7 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured
 const LOCAL_WISHES_KEY = 'skyear2026_demo_wishes_v3';
 const LOCAL_LIKED_IDS_KEY = 'skyear2026_liked_ids_v1';
 const LOCAL_REPORTED_IDS_KEY = 'skyear2026_reported_ids_v1';
+const MY_WISHES_KEY = 'skyear_my_wishes';
 
 const DEMO_MESSAGES: string[] = [
   'Semoga di 2027 hati terasa lebih lapang dan tidur lebih nyenyak.',
@@ -290,7 +310,52 @@ export interface WishBatchResult {
   totalCount: number;
 }
 
-export async function fetchWishes(shuffle = false): Promise<WishBatchResult> {
+export function getMyWishIds(): string[] {
+  const raw = readJsonStorage<unknown>(MY_WISHES_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const item of raw) {
+    if (typeof item === 'string' && item && !seen.has(item)) {
+      seen.add(item);
+      valid.push(item);
+    }
+  }
+  return valid;
+}
+
+function recordMyWishId(id: string): void {
+  const existing = getMyWishIds().filter((item) => item !== id);
+  writeJsonStorage(MY_WISHES_KEY, [id, ...existing]);
+}
+
+function prioritizePinnedWishes(
+  pool: Wish[],
+  pinnedIds: string[],
+  shuffle: boolean
+): Wish[] {
+  const byId = new Map<string, Wish>();
+  for (const w of pool) byId.set(w.id, w);
+
+  const pinnedSet = new Set(pinnedIds);
+  const pinned: Wish[] = [];
+  for (const id of pinnedIds) {
+    const found = byId.get(id);
+    if (found && !found.isHidden) pinned.push(found);
+  }
+
+  const others = pool.filter((w) => !pinnedSet.has(w.id));
+  const orderedOthers = shuffle
+    ? shuffleArray(others)
+    : [...others].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return [...pinned, ...orderedOthers].slice(0, MAX_VISIBLE_STARS);
+}
+
+export async function fetchWishes(
+  shuffle = false,
+  pinnedIds: string[] = getMyWishIds()
+): Promise<WishBatchResult> {
   if (supabase) {
     const { data, count, error } = await supabase
       .from('wishes')
@@ -301,16 +366,29 @@ export async function fetchWishes(shuffle = false): Promise<WishBatchResult> {
 
     if (error) {
       console.error('[Skyear 2026] Gagal memuat harapan:', error.message);
-      throw new Error('Tidak dapat memuat bintang dari server saat ini.');
+      throw new WishServiceError('NETWORK');
     }
 
     const pool = ((data as WishDto[]) ?? []).map(mapWishDtoToDomain);
-    const selected = shuffle
-      ? shuffleArray(pool).slice(0, MAX_VISIBLE_STARS)
-      : pool.slice(0, MAX_VISIBLE_STARS);
+    const poolIds = new Set(pool.map((w) => w.id));
+    const missingPinned = pinnedIds.filter((id) => !poolIds.has(id) && !id.startsWith('local-'));
+
+    // Pastikan bintang milik user tetap ikut terambil meski sudah melewati batas 320 terbaru
+    if (missingPinned.length > 0) {
+      const { data: extraData } = await supabase
+        .from('wishes')
+        .select('*')
+        .in('id', missingPinned)
+        .eq('is_hidden', false);
+      if (Array.isArray(extraData)) {
+        for (const dto of extraData as WishDto[]) {
+          pool.push(mapWishDtoToDomain(dto));
+        }
+      }
+    }
 
     return {
-      wishes: selected,
+      wishes: prioritizePinnedWishes(pool, pinnedIds, shuffle),
       totalCount: count ?? pool.length,
     };
   }
@@ -319,14 +397,8 @@ export async function fetchWishes(shuffle = false): Promise<WishBatchResult> {
     .filter((dto) => !dto.is_hidden)
     .map(mapWishDtoToDomain);
 
-  const selected = shuffle
-    ? shuffleArray(pool).slice(0, MAX_VISIBLE_STARS)
-    : [...pool]
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, MAX_VISIBLE_STARS);
-
   return {
-    wishes: selected,
+    wishes: prioritizePinnedWishes(pool, pinnedIds, shuffle),
     totalCount: pool.length,
   };
 }
@@ -334,14 +406,12 @@ export async function fetchWishes(shuffle = false): Promise<WishBatchResult> {
 export async function createWish(input: NewWishInput): Promise<Wish> {
   const rate = getWishRateLimitStatus();
   if (!rate.allowed) {
-    throw new Error(
-      `Kamu sudah mengirim 2 harapan dalam 1 jam terakhir. Coba lagi sekitar ${rate.retryAfterMinutes} menit lagi ya.`
-    );
+    throw new WishServiceError('RATE_LIMITED', { retryMinutes: rate.retryAfterMinutes });
   }
 
   const validation = validateWishSubmission(input.message);
   if (!validation.isValid) {
-    throw new Error(validation.reason ?? 'Harapan belum memenuhi syarat moderasi.');
+    throw new WishServiceError(validation.errorCode ?? 'EMPTY', validation.errorMeta);
   }
 
   const insertPayload: WishInsertDto = {
@@ -359,11 +429,13 @@ export async function createWish(input: NewWishInput): Promise<Wish> {
 
     if (error) {
       console.error('[Skyear 2026] Gagal menyimpan harapan:', error.message);
-      throw new Error('Gagal menerbangkan harapan. Coba sebentar lagi.');
+      throw new WishServiceError('NETWORK');
     }
 
     recordWishSubmissionTimestamp();
-    return mapWishDtoToDomain(data as WishDto);
+    const created = mapWishDtoToDomain(data as WishDto);
+    recordMyWishId(created.id);
+    return created;
   }
 
   const newDto: WishDto = {
@@ -380,6 +452,7 @@ export async function createWish(input: NewWishInput): Promise<Wish> {
   saveLocalWishDtos([newDto, ...loadLocalWishDtos()]);
   recordWishSubmissionTimestamp();
   writeIdLookupFlag(LOCAL_LIKED_IDS_KEY, newDto.id);
+  recordMyWishId(newDto.id);
   return mapWishDtoToDomain(newDto);
 }
 
@@ -393,7 +466,7 @@ export async function incrementWishLike(wishId: string): Promise<number | null> 
 
     if (error) {
       console.error('[Skyear 2026] Gagal memanggil increment_wish_like:', error.message);
-      throw new Error('Gagal mengirim Aamiin saat ini.');
+      throw new WishServiceError('NETWORK');
     }
 
     writeIdLookupFlag(LOCAL_LIKED_IDS_KEY, wishId);
@@ -424,7 +497,7 @@ export async function reportWish(
 
     if (error) {
       console.error('[Skyear 2026] Gagal memanggil report_wish:', error.message);
-      throw new Error('Gagal mengirim laporan saat ini.');
+      throw new WishServiceError('NETWORK');
     }
 
     writeIdLookupFlag(LOCAL_REPORTED_IDS_KEY, wishId);

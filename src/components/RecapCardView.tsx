@@ -6,12 +6,12 @@ import {
   Download,
   Loader2,
   Pause,
-  Pencil,
   Play,
   Share2,
 } from 'lucide-react';
 import type { CardTheme, WrappedData } from '../types';
-import { CARD_THEMES, PUBLIC_SITE_URL, resolveSongDisplay } from '../types';
+import { CARD_THEMES, resolveSongDisplay } from '../types';
+import { LanguageToggle, useLanguage } from '../context/LanguageContext';
 import {
   downloadBlob,
   ensureCardFontsLoaded,
@@ -23,7 +23,7 @@ import {
 interface RecapCardViewProps {
   data: WrappedData;
   onThemeChange: (theme: CardTheme) => void;
-  onEdit: () => void;
+  onBack: () => void;
   onBackToSky: () => void;
   onOpenWishModal: () => void;
 }
@@ -31,10 +31,11 @@ interface RecapCardViewProps {
 export const RecapCardView: React.FC<RecapCardViewProps> = ({
   data,
   onThemeChange,
-  onEdit,
+  onBack,
   onBackToSky,
   onOpenWishModal,
 }) => {
+  const { lang, t } = useLanguage();
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [selectedTheme, setSelectedTheme] = useState<CardTheme>(data.theme);
@@ -42,23 +43,27 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
   const [isExporting, setIsExporting] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'done' | 'error'>('idle');
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
-  const [canShare, setCanShare] = useState(false);
+  const [supportsFileShare, setSupportsFileShare] = useState(false);
+
+  const songDisplay = resolveSongDisplay(data.song, lang);
 
   useEffect(() => {
     setSelectedTheme(data.theme);
   }, [data.theme]);
 
   useEffect(() => {
-    setCanShare(
-      typeof navigator !== 'undefined' &&
-        typeof navigator.share === 'function' &&
-        typeof navigator.canShare === 'function'
-    );
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      setSupportsFileShare(false);
+      return;
+    }
+    try {
+      const probe = new File([''], 'skyear-2026-wrapped.png', { type: 'image/png' });
+      setSupportsFileShare(Boolean(navigator.canShare?.({ files: [probe] })));
+    } catch {
+      setSupportsFileShare(false);
+    }
   }, []);
 
-  const songDisplay = resolveSongDisplay(data.song);
-
-  // Load album cover safely (3s timeout, crossOrigin anonymous)
   useEffect(() => {
     let cancelled = false;
     void loadArtworkImage(songDisplay.artworkUrl, 3000).then((img) => {
@@ -69,19 +74,19 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
     };
   }, [songDisplay.artworkUrl]);
 
-  // Draw live 9:16 preview matching exported PNG 1:1
+  // Re-render live 9:16 preview saat tema, data, cover, ATAU bahasa berubah (tanpa reset input)
   useEffect(() => {
     let cancelled = false;
     const draw = async () => {
       await ensureCardFontsLoaded();
       if (cancelled || !previewCanvasRef.current) return;
-      renderCardToCanvas(previewCanvasRef.current, data, selectedTheme, artworkImage);
+      renderCardToCanvas(previewCanvasRef.current, data, selectedTheme, artworkImage, lang);
     };
     void draw();
     return () => {
       cancelled = true;
     };
-  }, [data, selectedTheme, artworkImage]);
+  }, [data, selectedTheme, artworkImage, lang]);
 
   useEffect(() => {
     return () => {
@@ -123,20 +128,14 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
     onThemeChange(theme);
   };
 
-  const getFilename = () => {
-    const slug = (data.wordOf2026 || 'rekap')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    return `skyear-2026-rekap-${slug || '2026'}-${selectedTheme}.png`;
-  };
+  const SHARE_FILENAME = 'skyear-2026-wrapped.png';
 
   const handleDownload = async () => {
     setIsExporting(true);
     setExportState('idle');
     try {
-      const blob = await exportWrappedCardPng(data, selectedTheme);
-      downloadBlob(blob, getFilename());
+      const blob = await exportWrappedCardPng(data, selectedTheme, lang);
+      downloadBlob(blob, SHARE_FILENAME);
       setExportState('done');
       window.setTimeout(() => setExportState('idle'), 3000);
     } catch (err) {
@@ -149,92 +148,102 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
 
   const handleShare = async () => {
     setIsExporting(true);
+    setExportState('idle');
     try {
-      const blob = await exportWrappedCardPng(data, selectedTheme);
-      const file = new File([blob], getFilename(), { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      const blob = await exportWrappedCardPng(data, selectedTheme, lang);
+      const file = new File([blob], SHARE_FILENAME, { type: 'image/png' });
+
+      if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: 'Skyear 2026 — Rekap 2026',
-          text: `Satu kata untuk 2026: ${data.wordOf2026}. Tulis harapanmu di ${PUBLIC_SITE_URL}`,
           files: [file],
+          title: t.recap.shareTitle,
+          text: t.recap.shareText,
         });
       } else {
-        downloadBlob(blob, getFilename());
+        // Fallback otomatis download PNG jika browser tidak mendukung share file
+        downloadBlob(blob, SHARE_FILENAME);
+        setExportState('done');
+        window.setTimeout(() => setExportState('idle'), 3000);
       }
-    } catch {
-      // Pengguna menutup share sheet
+    } catch (err) {
+      // Tangani pembatalan sheet share (AbortError) dengan tenang tanpa pesan error
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (err instanceof Error && err.name === 'AbortError') {
+        return;
+      }
+      console.error(err);
+      setExportState('error');
     } finally {
       setIsExporting(false);
     }
   };
 
-  const songTitle = songDisplay.title;
-  const songArtist = songDisplay.artist;
-
   return (
-    <div className="relative z-20 flex min-h-dvh flex-col bg-[#060B19]/75 px-5 py-5 backdrop-blur-sm sm:px-8 sm:py-8">
+    <div className="relative z-20 flex min-h-[100dvh] flex-col overflow-x-hidden bg-[#060B19]/75 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:px-8 sm:py-8">
       <div className="mx-auto w-full max-w-4xl">
-        {/* Quiet Nav */}
-        <div className="mb-6 flex items-center justify-between gap-3">
+        {/* Nav: ← Kembali (ke step terakhir wizard) + ID|EN + Kembali ke langit */}
+        <div className="mb-4 flex items-center justify-between gap-2 sm:mb-6">
           <button
             type="button"
-            onClick={onBackToSky}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1] transition hover:text-[#F8FAFC]"
+            onClick={onBack}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 text-xs font-medium text-[#CBD5E1] transition hover:border-white/25 hover:text-[#F8FAFC]"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>Kembali ke langit</span>
+            <span>{t.nav.back}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onEdit}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#CBD5E1] transition hover:text-[#F8FAFC]"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            <span>Ubah jawaban</span>
-          </button>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageToggle />
+            <button
+              type="button"
+              onClick={onBackToSky}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-[#CBD5E1] transition hover:border-white/25 hover:text-[#F8FAFC]"
+            >
+              <span className="whitespace-nowrap">{t.recap.backToSky}</span>
+            </button>
+          </div>
         </div>
 
-        {/* Main Stage */}
-        <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,360px)_1fr] lg:gap-12">
-          {/* 9:16 Poster Preview */}
-          <div className="mx-auto w-full max-w-[300px] sm:max-w-[350px]">
-            <div className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl bg-[#0B132B] shadow-[0_28px_80px_rgba(0,0,0,0.62)] ring-1 ring-[#F8FAFC]/15">
+        {/* Main Stage — mobile fits card + theme picker + CTAs comfortably */}
+        <div className="grid items-center gap-5 lg:grid-cols-[minmax(0,360px)_1fr] lg:gap-12">
+          {/* 9:16 Poster Preview: max-h-[56dvh] w-auto aspect-[9/16] on mobile */}
+          <div className="flex flex-col items-center">
+            <div className="relative mx-auto aspect-[9/16] h-[52dvh] max-h-[56dvh] w-auto overflow-hidden rounded-2xl bg-[#0B132B] shadow-[0_24px_70px_rgba(0,0,0,0.62)] ring-1 ring-[#F8FAFC]/15 sm:h-auto sm:max-h-none sm:w-full sm:max-w-[350px]">
               <canvas
                 ref={previewCanvasRef}
-                aria-label="Pratinjau kartu Rekap 2026 rasio 9:16"
+                aria-label={t.recap.previewAria}
                 className="h-full w-full object-cover"
               />
             </div>
-            <p className="mt-3 text-center text-[11px] text-[#94A3B8]">
-              Ukuran ekspor 1080 × 1920 piksel (aman untuk IG Story)
+            <p className="mt-2 text-center text-[10px] text-[#94A3B8] sm:mt-3 sm:text-[11px]">
+              {t.recap.exportHint}
             </p>
           </div>
 
           {/* Right Controls */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             <div>
               {data.name.trim() && (
                 <p className="mb-1 text-xs font-medium text-[#F5B700]">
-                  2026 wrapped • oleh {data.name.trim()}
+                  {t.recap.ownerLine(data.name.trim())}
                 </p>
               )}
               <h2 className="font-sans text-3xl font-bold leading-tight tracking-[-0.03em] text-[#F8FAFC] sm:text-4xl">
-                Kartumu siap disimpan
+                {t.recap.title}
               </h2>
               <p className="mt-2 max-w-md text-sm leading-relaxed text-[#CBD5E1]">
-                Pilih salah satu dari tiga edisi tema. Teks
-                {data.letter !== null ? ', surat pendek,' : ''} dan cover album digambar langsung
-                di resolusi penuh 1080×1920px.
+                {data.letter !== null ? t.recap.subtitleWithLetter : t.recap.subtitleNoLetter}
               </p>
             </div>
 
-            {/* Elegant Mini Player Preview */}
+            {/* Mini Player Preview */}
             <div className="flex items-center gap-3.5 rounded-2xl border border-white/12 bg-white/[0.04] p-3.5 backdrop-blur-md">
               {songDisplay.artworkUrl && artworkImage ? (
                 <img
                   src={songDisplay.artworkUrl}
-                  alt={`Cover ${songTitle}`}
+                  alt={`Cover ${songDisplay.title}`}
                   className="h-12 w-12 shrink-0 rounded-xl border border-white/10 object-cover"
                 />
               ) : (
@@ -244,8 +253,10 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
               )}
 
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold text-[#F8FAFC]">{songTitle}</p>
-                <p className="truncate text-xs text-slate-400">{songArtist}</p>
+                <p className="truncate text-sm font-semibold text-[#F8FAFC]">
+                  {songDisplay.title}
+                </p>
+                <p className="truncate text-xs text-slate-400">{songDisplay.artist}</p>
                 <div className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-white/10">
                   <div
                     className={`h-full rounded-full bg-[#F5B700] transition-all duration-300 ${
@@ -259,7 +270,11 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
                 <button
                   type="button"
                   onClick={toggleSongPreview}
-                  aria-label={isPlayingPreview ? 'Jeda cuplikan lagu' : 'Putar cuplikan lagu'}
+                  aria-label={
+                    isPlayingPreview
+                      ? t.wizard.pausePreviewAria(songDisplay.title)
+                      : t.wizard.playPreviewAria(songDisplay.title)
+                  }
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#F5B700]/40 bg-[#F5B700]/15 text-[#F5B700] transition hover:bg-[#F5B700]/25"
                 >
                   {isPlayingPreview ? (
@@ -273,7 +288,7 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
 
             {/* 3 Theme Swatches */}
             <div className="space-y-2.5">
-              <p className="text-xs font-medium text-[#94A3B8]">Tema kartu</p>
+              <p className="text-xs font-medium text-[#94A3B8]">{t.recap.changeThemeLabel}</p>
               <div className="grid grid-cols-3 gap-2.5">
                 {CARD_THEMES.map((option) => {
                   const active = option.id === selectedTheme;
@@ -295,6 +310,9 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
                       <span className="text-[11px] font-semibold leading-tight text-[#F8FAFC] sm:text-xs">
                         {option.label}
                       </span>
+                      <span className="mt-0.5 hidden text-[10px] leading-snug text-[#94A3B8] sm:block">
+                        {option.subtitle[lang]}
+                      </span>
                       {active && (
                         <span className="absolute top-3.5 right-3.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#F5B700] text-[#0B132B]">
                           <Check className="h-2.5 w-2.5 stroke-[3]" />
@@ -306,62 +324,99 @@ export const RecapCardView: React.FC<RecapCardViewProps> = ({
               </div>
             </div>
 
-            {/* Actions */}
+            {/* Actions: Share to Story (Primary) + Save PNG (Fallback/Desktop) */}
             <div className="flex flex-col gap-3 sm:flex-row">
-              <button
-                type="button"
-                disabled={isExporting}
-                onClick={() => void handleDownload()}
-                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#F5B700] px-6 text-sm font-bold text-[#0B132B] transition hover:bg-[#EAB308] active:scale-[0.98] disabled:opacity-60"
-              >
-                {isExporting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    <span>Membuat PNG...</span>
-                  </>
-                ) : exportState === 'done' ? (
-                  <>
-                    <Check className="h-4 w-4" />
-                    <span>PNG tersimpan</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="h-4 w-4" />
-                    <span>Simpan PNG 9:16</span>
-                  </>
-                )}
-              </button>
+              {supportsFileShare ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleShare()}
+                    className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#F5B700] px-6 text-sm font-bold text-[#0B132B] shadow-[0_0_28px_rgba(245,183,0,0.3)] transition hover:bg-[#EAB308] active:scale-[0.98] disabled:opacity-60"
+                  >
+                    {isExporting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>{t.recap.preparingPng}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Share2 className="h-4 w-4" />
+                        <span>{t.recap.shareStory}</span>
+                      </>
+                    )}
+                  </button>
 
-              {canShare && (
-                <button
-                  type="button"
-                  disabled={isExporting}
-                  onClick={() => void handleShare()}
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#F8FAFC]/22 bg-[#0F172A]/65 px-5 text-sm font-semibold text-[#F8FAFC] transition hover:border-[#F5B700]/65 disabled:opacity-60"
-                >
-                  <Share2 className="h-4 w-4" />
-                  <span>Bagikan</span>
-                </button>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleDownload()}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#F8FAFC]/22 bg-[#0F172A]/65 px-5 text-sm font-semibold text-[#F8FAFC] transition hover:border-[#F5B700]/65 disabled:opacity-60"
+                  >
+                    {exportState === 'done' ? (
+                      <>
+                        <Check className="h-4 w-4 text-[#F5B700]" />
+                        <span>{t.recap.pngSaved}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-4 w-4" />
+                        <span>{t.recap.downloadPng}</span>
+                      </>
+                    )}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleDownload()}
+                    className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#F5B700] px-6 text-sm font-bold text-[#0B132B] shadow-[0_0_28px_rgba(245,183,0,0.3)] transition hover:bg-[#EAB308] active:scale-[0.98] disabled:opacity-60"
+                  >
+                    {isExporting ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>{t.recap.preparingPng}</span>
+                      </>
+                    ) : exportState === 'done' ? (
+                      <>
+                        <Check className="h-4 w-4" />
+                        <span>{t.recap.pngSaved}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-4 w-4" />
+                        <span>{t.recap.downloadPng}</span>
+                      </>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isExporting}
+                    onClick={() => void handleShare()}
+                    className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-[#F8FAFC]/22 bg-[#0F172A]/65 px-5 text-sm font-semibold text-[#F8FAFC] transition hover:border-[#F5B700]/65 disabled:opacity-60"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span>{t.recap.shareStory}</span>
+                  </button>
+                </>
               )}
             </div>
 
             {exportState === 'error' && (
-              <p className="text-xs font-medium text-rose-300">
-                Gagal menyimpan PNG. Coba tekan tombol simpan sekali lagi.
-              </p>
+              <p className="text-xs font-medium text-rose-300">{t.recap.pngError}</p>
             )}
 
-            {/* Next Step */}
             <div className="border-t border-[#F8FAFC]/12 pt-5">
-              <p className="text-xs text-[#94A3B8]">
-                Setelah menyimpan kartumu, mau titip satu doa di langit bersama?
-              </p>
+              <p className="text-xs text-[#94A3B8]">{t.recap.continuePrompt}</p>
               <button
                 type="button"
                 onClick={onOpenWishModal}
                 className="mt-2 text-sm font-semibold text-[#F5B700] underline decoration-[#F5B700]/40 underline-offset-4 transition hover:text-[#FEF08A] hover:decoration-[#FEF08A]"
               >
-                Tulis satu harapan buat 2027
+                {t.recap.continueToSky}
               </button>
             </div>
           </div>

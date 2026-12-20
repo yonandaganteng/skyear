@@ -10,8 +10,16 @@ import {
   Search,
   X,
 } from 'lucide-react';
-import type { CardTheme, SelectedSong, WrappedData } from '../types';
+import type {
+  CardTheme,
+  ModerationErrorCode,
+  ModerationErrorMeta,
+  SelectedSong,
+  WrappedData,
+} from '../types';
 import { FIELD_LIMITS, formatSongInputText } from '../types';
+import { LanguageToggle, useLanguage } from '../context/LanguageContext';
+import { translateModerationError } from '../lib/i18n';
 import { moderateText } from '../lib/moderation';
 import {
   RECOMMENDED_SONGS,
@@ -21,6 +29,9 @@ import {
 
 interface WrappedWizardProps {
   initialData?: WrappedData | null;
+  stepIndex: number;
+  onStepChange: (nextStep: number) => void;
+  onBack: () => void;
   onCancel: () => void;
   onComplete: (data: WrappedData) => void;
 }
@@ -38,108 +49,39 @@ interface WizardDraft {
   theme: CardTheme;
 }
 
+type StepId =
+  | 'name'
+  | 'bestMoment'
+  | 'song'
+  | 'biggestLesson'
+  | 'proudMoment'
+  | 'wordOf2026'
+  | 'letter';
+
 type StepKind = 'name' | 'text' | 'song' | 'letter';
 
-interface StepSpec {
-  id: string;
+interface StepMeta {
+  id: StepId;
   kind: StepKind;
   field?: keyof Pick<
     WizardDraft,
     'name' | 'bestMoment' | 'songText' | 'biggestLesson' | 'proudMoment' | 'wordOf2026'
   >;
-  question: string;
-  hint: string;
-  placeholder?: string;
   maxLength?: number;
   minLength?: number;
   multiline?: boolean;
   singleWord?: boolean;
   optional?: boolean;
-  label?: string;
 }
 
-const STEPS: StepSpec[] = [
-  {
-    id: 'name',
-    kind: 'name',
-    field: 'name',
-    question: 'Siapa namamu?',
-    hint: 'Akan tampil di bagian atas kartu rekapmu.',
-    placeholder: 'Nama panggilan atau inisial...',
-    maxLength: FIELD_LIMITS.name,
-    minLength: 1,
-    multiline: false,
-    optional: true,
-    label: 'Nama',
-  },
-  {
-    id: 'bestMoment',
-    kind: 'text',
-    field: 'bestMoment',
-    question: 'Apa momen terbaikmu di 2026?',
-    hint: 'Cerita singkat yang paling ingin kamu ingat lama.',
-    placeholder: 'Contoh: Liburan bareng keluarga di akhir tahun dan lulus proyek besar.',
-    maxLength: FIELD_LIMITS.bestMoment,
-    minLength: 4,
-    multiline: true,
-    label: 'Momen terbaik',
-  },
-  {
-    id: 'song',
-    kind: 'song',
-    field: 'songText',
-    question: 'Lagu tahun ini?',
-    hint: 'Cari dari katalog musik untuk dapat cover album, atau ketik manual.',
-    placeholder: 'Cari judul lagu atau nama artis...',
-    maxLength: FIELD_LIMITS.songText,
-    minLength: 2,
-    multiline: false,
-    label: 'Lagu tahun ini',
-  },
-  {
-    id: 'biggestLesson',
-    kind: 'text',
-    field: 'biggestLesson',
-    question: 'Pelajaran terbesar di 2026?',
-    hint: 'Hal yang bikin langkahmu lebih tenang menuju 2027.',
-    placeholder: 'Contoh: Pelan-pelan tetap maju, tidak semua harus terburu-buru.',
-    maxLength: FIELD_LIMITS.biggestLesson,
-    minLength: 4,
-    multiline: true,
-    label: 'Pelajaran terbesar',
-  },
-  {
-    id: 'proudMoment',
-    kind: 'text',
-    field: 'proudMoment',
-    question: 'Satu hal yang bikin bangga?',
-    hint: 'Kecil atau besar, keduanya layak dirayakan.',
-    placeholder: 'Contoh: Tetap bertahan dan menyelesaikan hal yang dulu terasa berat.',
-    maxLength: FIELD_LIMITS.proudMoment,
-    minLength: 4,
-    multiline: true,
-    label: 'Hal yang bikin bangga',
-  },
-  {
-    id: 'wordOf2026',
-    kind: 'text',
-    field: 'wordOf2026',
-    question: 'Satu kata untuk 2026?',
-    hint: 'Tepat 1 kata tanpa spasi untuk jadi tajuk utama kartumu.',
-    placeholder: 'Bertumbuh',
-    maxLength: FIELD_LIMITS.wordOf2026,
-    minLength: 2,
-    multiline: false,
-    singleWord: true,
-    label: 'Satu kata',
-  },
-  {
-    id: 'letter',
-    kind: 'letter',
-    question: 'Tulis surat pendek buat seseorang?',
-    hint: 'Boleh buat orang tersayang, teman, atau dirimu sendiri.',
-    optional: true,
-  },
+const STEPS: StepMeta[] = [
+  { id: 'name', kind: 'name', field: 'name', maxLength: FIELD_LIMITS.name, minLength: 1, optional: true },
+  { id: 'bestMoment', kind: 'text', field: 'bestMoment', maxLength: FIELD_LIMITS.bestMoment, minLength: 4, multiline: true },
+  { id: 'song', kind: 'song', field: 'songText', maxLength: FIELD_LIMITS.songText, minLength: 2 },
+  { id: 'biggestLesson', kind: 'text', field: 'biggestLesson', maxLength: FIELD_LIMITS.biggestLesson, minLength: 4, multiline: true },
+  { id: 'proudMoment', kind: 'text', field: 'proudMoment', maxLength: FIELD_LIMITS.proudMoment, minLength: 4, multiline: true },
+  { id: 'wordOf2026', kind: 'text', field: 'wordOf2026', maxLength: FIELD_LIMITS.wordOf2026, minLength: 2, singleWord: true },
+  { id: 'letter', kind: 'letter', optional: true },
 ];
 
 const EMPTY_DRAFT: WizardDraft = {
@@ -186,35 +128,45 @@ function toWrappedData(draft: WizardDraft): WrappedData {
     biggestLesson: draft.biggestLesson.trim(),
     proudMoment: draft.proudMoment.trim(),
     wordOf2026: draft.wordOf2026.trim(),
-    letter: cleanLetterBody
-      ? { to: cleanLetterTo, body: cleanLetterBody }
-      : null,
+    letter: cleanLetterBody ? { to: cleanLetterTo, body: cleanLetterBody } : null,
     theme: draft.theme,
   };
 }
 
-const LETTER_TO_MAX = FIELD_LIMITS.letterTo;
-const LETTER_BODY_MAX = FIELD_LIMITS.letterBody;
+type ErrorFieldKey =
+  | 'name'
+  | 'bestMoment'
+  | 'song'
+  | 'biggestLesson'
+  | 'proudMoment'
+  | 'wordOf2026'
+  | 'letterTo'
+  | 'letterBody';
 
 export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   initialData,
+  stepIndex,
+  onStepChange,
+  onBack,
   onCancel,
   onComplete,
 }) => {
-  const [stepIndex, setStepIndex] = useState(0);
+  const { lang, t } = useLanguage();
   const [form, setForm] = useState<WizardDraft>(() =>
     initialData ? toWizardDraft(initialData) : EMPTY_DRAFT
   );
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    code: ModerationErrorCode;
+    fieldKey: ErrorFieldKey;
+    meta?: ModerationErrorMeta;
+  } | null>(null);
   const [isStitching, setIsStitching] = useState(false);
 
-  // Song search state
   const [searchResults, setSearchResults] = useState<SelectedSong[]>([]);
   const [isSearching, setIsSearching] = useState(false);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [hasSearchError, setHasSearchError] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  // Single audio preview controller
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const enrichAbortRef = useRef<AbortController | null>(null);
   const finalPayloadRef = useRef<WrappedData | null>(null);
@@ -222,6 +174,20 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
 
   const current = STEPS[stepIndex];
   const currentFieldValue = current.field ? form[current.field] : '';
+  const stepCopy = t.wizard.steps[current.id];
+
+  const errorMessage = errorState
+    ? translateModerationError(
+        errorState.code,
+        errorState.fieldKey === 'letterTo'
+          ? t.wizard.letterToLabel
+          : errorState.fieldKey === 'letterBody'
+            ? t.wizard.letterBodyLabel
+            : t.wizard.steps[errorState.fieldKey].label,
+        lang,
+        errorState.meta
+      )
+    : null;
 
   const stopPreview = useCallback(() => {
     const audio = audioRef.current;
@@ -260,7 +226,6 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
     [playingUrl, stopPreview]
   );
 
-  // Stop audio otomatis saat berpindah step atau unmount
   useEffect(() => {
     stopPreview();
   }, [stepIndex, stopPreview]);
@@ -272,12 +237,12 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
     };
   }, [stopPreview]);
 
-  // Debounced iTunes Search API (350ms + AbortController)
+  // Debounced iTunes Search API (350ms + AbortController, country=ID untuk lagu global & Indonesia)
   useEffect(() => {
     if (current.kind !== 'song' || form.songMeta) {
       setSearchResults([]);
       setIsSearching(false);
-      setSearchError(null);
+      setHasSearchError(false);
       setIsDropdownOpen(false);
       return;
     }
@@ -286,14 +251,14 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
     if (query.length < 2) {
       setSearchResults([]);
       setIsSearching(false);
-      setSearchError(null);
+      setHasSearchError(false);
       setIsDropdownOpen(false);
       return;
     }
 
     const controller = new AbortController();
     setIsSearching(true);
-    setSearchError(null);
+    setHasSearchError(false);
     setIsDropdownOpen(true);
 
     const debounceId = window.setTimeout(async () => {
@@ -302,13 +267,11 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
         if (controller.signal.aborted) return;
         setSearchResults(results);
         setIsSearching(false);
-      } catch (err) {
+      } catch {
         if (controller.signal.aborted) return;
         setSearchResults([]);
         setIsSearching(false);
-        setSearchError(
-          err instanceof Error ? 'Pencarian sedang sibuk. Tetap bisa ketik manual.' : null
-        );
+        setHasSearchError(true);
       }
     }, 350);
 
@@ -318,7 +281,6 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
     };
   }, [current.kind, form.songText, form.songMeta]);
 
-  // Transisi 1,5 detik sebelum membuka kartu Rekap 2026
   useEffect(() => {
     if (!isStitching) return;
     stopPreview();
@@ -337,12 +299,12 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   const handleSelectSong = (song: SelectedSong) => {
     stopPreview();
     enrichAbortRef.current?.abort();
-    setError(null);
+    setErrorState(null);
     setSearchResults([]);
     setIsDropdownOpen(false);
     setForm((prev) => ({
       ...prev,
-      songText: formatSongLabel(song).slice(0, 50),
+      songText: formatSongLabel(song),
       songMeta: song,
     }));
   };
@@ -374,7 +336,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
         });
       })
       .catch(() => {
-        // Fallback diam-diam
+        // Silent fallback
       });
   };
 
@@ -391,12 +353,12 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   };
 
   const handleSkip = () => {
-    setError(null);
+    setErrorState(null);
     stopPreview();
 
     if (current.kind === 'name') {
       setForm((prev) => ({ ...prev, name: '' }));
-      setStepIndex((i) => i + 1);
+      onStepChange(stepIndex + 1);
       return;
     }
 
@@ -408,26 +370,29 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   };
 
   const handleNext = () => {
-    setError(null);
+    setErrorState(null);
 
     if (current.kind === 'name') {
       const check = moderateText(form.name, {
         minLength: 1,
-        maxLength: 22,
+        maxLength: FIELD_LIMITS.name,
         allowEmpty: true,
-        fieldLabel: 'Nama',
       });
       if (!check.isValid) {
-        setError(check.reason ?? 'Periksa kembali namamu.');
+        setErrorState({
+          code: check.errorCode ?? 'PROFANITY',
+          fieldKey: 'name',
+          meta: check.errorMeta,
+        });
         return;
       }
-      setStepIndex((i) => i + 1);
+      onStepChange(stepIndex + 1);
       return;
     }
 
     if (current.kind === 'song' && form.songMeta) {
       stopPreview();
-      setStepIndex((i) => i + 1);
+      onStepChange(stepIndex + 1);
       return;
     }
 
@@ -435,24 +400,30 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
       if (form.letterTo.trim()) {
         const toCheck = moderateText(form.letterTo, {
           minLength: 1,
-          maxLength: LETTER_TO_MAX,
+          maxLength: FIELD_LIMITS.letterTo,
           allowEmpty: true,
-          fieldLabel: 'Penerima surat',
         });
         if (!toCheck.isValid) {
-          setError(toCheck.reason ?? 'Periksa nama penerima surat.');
+          setErrorState({
+            code: toCheck.errorCode ?? 'PROFANITY',
+            fieldKey: 'letterTo',
+            meta: toCheck.errorMeta,
+          });
           return;
         }
       }
       if (form.letterBody.trim()) {
         const bodyCheck = moderateText(form.letterBody, {
           minLength: 3,
-          maxLength: LETTER_BODY_MAX,
+          maxLength: FIELD_LIMITS.letterBody,
           allowEmpty: true,
-          fieldLabel: 'Isi surat',
         });
         if (!bodyCheck.isValid) {
-          setError(bodyCheck.reason ?? 'Periksa isi surat singkatmu.');
+          setErrorState({
+            code: bodyCheck.errorCode ?? 'PROFANITY',
+            fieldKey: 'letterBody',
+            meta: bodyCheck.errorMeta,
+          });
           return;
         }
       }
@@ -460,22 +431,25 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
       return;
     }
 
-    if (current.field) {
+    if (current.field && current.id !== 'letter') {
       const check = moderateText(currentFieldValue, {
         minLength: current.minLength ?? 2,
         maxLength: current.maxLength ?? 100,
         singleWord: current.singleWord,
-        fieldLabel: current.label ?? 'Jawaban',
       });
       if (!check.isValid) {
-        setError(check.reason ?? 'Periksa kembali jawabanmu.');
+        setErrorState({
+          code: check.errorCode ?? 'EMPTY',
+          fieldKey: current.id,
+          meta: check.errorMeta,
+        });
         return;
       }
     }
 
     stopPreview();
     if (stepIndex < STEPS.length - 1) {
-      setStepIndex((i) => i + 1);
+      onStepChange(stepIndex + 1);
       return;
     }
 
@@ -483,10 +457,9 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
   };
 
   const handleBack = () => {
-    setError(null);
+    setErrorState(null);
     stopPreview();
-    if (stepIndex > 0) setStepIndex((i) => i - 1);
-    else onCancel();
+    onBack();
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -534,33 +507,45 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
           ))}
         </svg>
         <h2 className="font-sans text-2xl font-bold tracking-[-0.025em] text-[#F8FAFC] sm:text-3xl">
-          Menjahit bintang-bintangmu...
+          {t.wizard.stitchingTitle}
         </h2>
-        <p className="font-script mt-2 text-2xl text-[#F5B700]">sebentar, kartumu hampir siap</p>
+        <p className="font-script mt-2 text-2xl text-[#F5B700]">{t.wizard.stitchingSubtitle}</p>
       </div>
     );
   }
 
   return (
-    <div className="relative z-20 flex min-h-dvh flex-col justify-between bg-[#060B19]/75 px-5 py-6 backdrop-blur-sm sm:mx-auto sm:max-w-lg sm:bg-transparent sm:py-10 sm:backdrop-blur-none">
-      {/* Top Bar + Hairline Star-Line Progress Bar (7 Langkah) */}
+    <div className="relative z-20 flex min-h-[100dvh] flex-col justify-between overflow-x-hidden bg-[#060B19]/75 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:mx-auto sm:max-w-lg sm:bg-transparent sm:px-5 sm:py-10 sm:backdrop-blur-none">
+      {/* Top Bar: ← Kembali / Back + Step Label + ID|EN + × */}
       <div>
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-medium text-[#94A3B8]">
-            Pertanyaan <strong className="font-mono text-[#F8FAFC]">{stepIndex + 1}</strong> dari{' '}
-            {STEPS.length}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              stopPreview();
-              onCancel();
-            }}
-            aria-label="Tutup rekap 2026"
-            className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F8FAFC]/15 bg-[#0F172A]/65 text-[#CBD5E1] transition hover:text-[#F8FAFC]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleBack}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-3 text-xs font-medium text-[#CBD5E1] transition hover:border-white/25 hover:text-[#F8FAFC]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>{t.nav.back}</span>
+            </button>
+            <span className="text-[11px] font-medium text-[#94A3B8] sm:text-xs">
+              {t.wizard.stepLabel(stepIndex + 1, STEPS.length)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <LanguageToggle />
+            <button
+              type="button"
+              onClick={() => {
+                stopPreview();
+                onCancel();
+              }}
+              aria-label={t.wizard.closeAria}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F8FAFC]/15 bg-[#0F172A]/65 text-[#CBD5E1] transition hover:text-[#F8FAFC]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
 
         <div className="relative mt-5 flex items-center justify-between" aria-hidden="true">
@@ -595,9 +580,9 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
         className="step-slide my-auto flex flex-col py-8"
       >
         <h2 className="font-sans text-[1.9rem] font-bold leading-[1.14] tracking-[-0.028em] text-[#F8FAFC] sm:text-[2.25rem]">
-          {current.question}
+          {stepCopy.question}
         </h2>
-        <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{current.hint}</p>
+        <p className="mt-2.5 text-sm leading-relaxed text-[#94A3B8]">{stepCopy.hint}</p>
 
         {/* STEP 3: Song Search Picker */}
         {current.kind === 'song' && (
@@ -629,8 +614,8 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                     onClick={() => togglePreview(form.songMeta?.previewUrl)}
                     aria-label={
                       playingUrl === form.songMeta.previewUrl
-                        ? 'Jeda cuplikan lagu'
-                        : 'Putar cuplikan lagu'
+                        ? t.wizard.pausePreviewAria(form.songMeta.title)
+                        : t.wizard.playPreviewAria(form.songMeta.title)
                     }
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#F5B700]/40 bg-[#F5B700]/15 text-[#F5B700] transition hover:bg-[#F5B700]/25"
                   >
@@ -647,7 +632,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                   onClick={handleClearSelectedSong}
                   className="shrink-0 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-slate-200 transition hover:bg-white/10"
                 >
-                  Ganti
+                  {t.wizard.changeSong}
                 </button>
               </div>
             ) : (
@@ -668,10 +653,10 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                         songText: e.target.value,
                         songMeta: null,
                       }));
-                      if (error) setError(null);
+                      if (errorState) setErrorState(null);
                     }}
-                    placeholder={current.placeholder}
-                    className="w-full rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 py-3.5 pr-16 pl-11 text-sm text-[#F8FAFC] placeholder-[#94A3B8]/60 outline-none backdrop-blur-md transition focus:border-[#F5B700]"
+                    placeholder={t.wizard.steps.song.placeholder}
+                    className="w-full rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 py-3.5 pr-16 pl-11 text-base text-[#F8FAFC] placeholder-[#94A3B8]/60 outline-none backdrop-blur-md transition focus:border-[#F5B700] sm:text-sm"
                   />
                   <div className="absolute right-3.5 flex items-center gap-2">
                     {isSearching && <Loader2 className="h-4 w-4 animate-spin text-[#F5B700]" />}
@@ -679,7 +664,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                       <button
                         type="button"
                         onClick={handleClearSelectedSong}
-                        aria-label="Hapus pencarian"
+                        aria-label={t.wizard.clearSearchAria}
                         className="rounded-full p-1 text-slate-400 transition hover:text-white"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -693,7 +678,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                     {isSearching && searchResults.length === 0 ? (
                       <div className="flex items-center justify-center gap-2 py-5 text-xs text-slate-300">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F5B700]" />
-                        <span>Mencari lagu di iTunes...</span>
+                        <span>{t.wizard.searchingSongs}</span>
                       </div>
                     ) : searchResults.length > 0 ? (
                       <ul className="space-y-1">
@@ -740,8 +725,8 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                                   }}
                                   aria-label={
                                     isPlayingThis
-                                      ? `Jeda ${song.title}`
-                                      : `Putar cuplikan ${song.title}`
+                                      ? t.wizard.pausePreviewAria(song.title)
+                                      : t.wizard.playPreviewAria(song.title)
                                   }
                                   className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
                                     isPlayingThis
@@ -762,8 +747,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                       </ul>
                     ) : (
                       <p className="px-3 py-4 text-center text-xs text-slate-400">
-                        {searchError ??
-                          'Lagu belum ketemu. Tetap bisa klik Lanjut pakai teks manual.'}
+                        {hasSearchError ? t.wizard.searchBusy : t.wizard.songNotFound}
                       </p>
                     )}
                   </div>
@@ -771,7 +755,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
 
                 {!form.songText.trim() && (
                   <div className="mt-4 space-y-2">
-                    <p className="text-xs font-medium text-slate-400">Atau pilih cepat:</p>
+                    <p className="text-xs font-medium text-slate-400">{t.wizard.quickPickLabel}</p>
                     <div className="flex flex-wrap gap-2">
                       {RECOMMENDED_SONGS.map((song) => (
                         <button
@@ -790,15 +774,17 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
             )}
 
             <div className="flex items-start justify-between gap-4 px-0.5 text-xs">
-              <span className="min-h-[1.25rem] font-medium text-rose-300">{error ?? ''}</span>
+              <span className="min-h-[1.25rem] font-medium text-rose-300">
+                {errorMessage ?? ''}
+              </span>
               <span
                 className={`font-mono tabular-nums shrink-0 ${
-                  form.songText.length >= (current.maxLength ?? 50)
+                  form.songText.length >= FIELD_LIMITS.songText
                     ? 'text-[#F5B700]'
                     : 'text-[#94A3B8]'
                 }`}
               >
-                {form.songText.length}/{current.maxLength}
+                {form.songText.length}/{FIELD_LIMITS.songText}
               </span>
             </div>
           </div>
@@ -811,55 +797,57 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
               <span className="flex items-center justify-between text-xs font-medium text-slate-300">
                 <span className="inline-flex items-center gap-1.5">
                   <Mail className="h-3.5 w-3.5 text-[#F5B700]" />
-                  Untuk
+                  {t.wizard.letterToLabel}
                 </span>
                 <span className="font-mono tabular-nums text-[11px] text-[#94A3B8]">
-                  {form.letterTo.length}/{LETTER_TO_MAX}
+                  {form.letterTo.length}/{FIELD_LIMITS.letterTo}
                 </span>
               </span>
               <input
                 type="text"
                 autoFocus
-                maxLength={LETTER_TO_MAX}
+                maxLength={FIELD_LIMITS.letterTo}
                 value={form.letterTo}
                 onChange={(e) => {
                   setForm((prev) => ({ ...prev, letterTo: e.target.value }));
-                  if (error) setError(null);
+                  if (errorState) setErrorState(null);
                 }}
-                placeholder="Contoh: Untuk diriku di 2026 / Untuk kamu..."
-                className="w-full rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 px-4 py-3.5 text-sm text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700]"
+                placeholder={t.wizard.letterToPlaceholder}
+                className="w-full rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 px-4 py-3.5 text-base text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700] sm:text-sm"
               />
             </label>
 
             <label className="block space-y-1.5">
               <span className="flex items-center justify-between text-xs font-medium text-slate-300">
-                <span>Pesan singkat</span>
+                <span>{t.wizard.letterBodyLabel}</span>
                 <span
                   className={`font-mono tabular-nums text-[11px] ${
-                    form.letterBody.length >= LETTER_BODY_MAX ? 'text-[#F5B700]' : 'text-[#94A3B8]'
+                    form.letterBody.length >= FIELD_LIMITS.letterBody
+                      ? 'text-[#F5B700]'
+                      : 'text-[#94A3B8]'
                   }`}
                 >
-                  {form.letterBody.length}/{LETTER_BODY_MAX}
+                  {form.letterBody.length}/{FIELD_LIMITS.letterBody}
                 </span>
               </span>
               <textarea
                 rows={4}
-                maxLength={LETTER_BODY_MAX}
+                maxLength={FIELD_LIMITS.letterBody}
                 value={form.letterBody}
                 onChange={(e) => {
                   setForm((prev) => ({ ...prev, letterBody: e.target.value }));
-                  if (error) setError(null);
+                  if (errorState) setErrorState(null);
                 }}
-                placeholder="Terima kasih sudah bertahan sejauh ini..."
-                className="w-full resize-none rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 p-4 text-sm leading-relaxed text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700]"
+                placeholder={t.wizard.letterBodyPlaceholder}
+                className="w-full resize-none rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 p-4 text-base leading-relaxed text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700] sm:text-sm"
               />
             </label>
 
-            {error && <p className="text-xs font-medium text-rose-300">{error}</p>}
+            {errorMessage && <p className="text-xs font-medium text-rose-300">{errorMessage}</p>}
           </div>
         )}
 
-        {/* STEP 1 (Name) & STEPS 2,4,5,6 (Standard Inputs) */}
+        {/* STEP 1 (Name) & STEPS 2,4,5,6 */}
         {(current.kind === 'name' || current.kind === 'text') && current.field && (
           <div className="mt-8">
             {current.multiline ? (
@@ -871,9 +859,9 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                 onChange={(e) => {
                   const key = current.field!;
                   setForm({ ...form, [key]: e.target.value });
-                  if (error) setError(null);
+                  if (errorState) setErrorState(null);
                 }}
-                placeholder={current.placeholder}
+                placeholder={'placeholder' in stepCopy ? stepCopy.placeholder : ''}
                 className="w-full resize-none rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 p-4 text-base leading-relaxed text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700]"
               />
             ) : (
@@ -888,9 +876,9 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
                     ? e.target.value.replace(/\s+/g, '')
                     : e.target.value;
                   setForm({ ...form, [key]: raw });
-                  if (error) setError(null);
+                  if (errorState) setErrorState(null);
                 }}
-                placeholder={current.placeholder}
+                placeholder={'placeholder' in stepCopy ? stepCopy.placeholder : ''}
                 className={`w-full rounded-2xl border border-[#F8FAFC]/15 bg-[#0F172A]/85 px-4 py-4 text-[#F8FAFC] placeholder-[#94A3B8]/55 outline-none transition focus:border-[#F5B700] ${
                   current.singleWord
                     ? 'font-sans text-center text-2xl font-bold tracking-wide uppercase'
@@ -900,7 +888,9 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
             )}
 
             <div className="mt-2.5 flex items-start justify-between gap-4 px-0.5 text-xs">
-              <span className="min-h-[1.25rem] font-medium text-rose-300">{error ?? ''}</span>
+              <span className="min-h-[1.25rem] font-medium text-rose-300">
+                {errorMessage ?? ''}
+              </span>
               <span
                 className={`font-mono tabular-nums shrink-0 ${
                   currentFieldValue.length >= (current.maxLength ?? 100)
@@ -922,7 +912,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
             className="inline-flex h-12 items-center gap-1.5 rounded-full border border-[#F8FAFC]/15 bg-[#0F172A]/60 px-4 text-sm font-medium text-[#CBD5E1] transition hover:border-[#F8FAFC]/30 hover:text-[#F8FAFC]"
           >
             <ArrowLeft className="h-4 w-4" />
-            <span>{stepIndex === 0 ? 'Batal' : 'Kembali'}</span>
+            <span>{t.nav.back}</span>
           </button>
 
           {current.optional && (
@@ -931,7 +921,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
               onClick={handleSkip}
               className="inline-flex h-12 items-center justify-center rounded-full border border-white/15 bg-white/[0.04] px-5 text-sm font-medium text-slate-200 transition hover:bg-white/10"
             >
-              Lewati
+              {t.wizard.skip}
             </button>
           )}
 
@@ -939,7 +929,7 @@ export const WrappedWizard: React.FC<WrappedWizardProps> = ({
             type="submit"
             className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#F5B700] px-5 text-sm font-bold text-[#0B132B] transition hover:bg-[#EAB308] active:scale-[0.98]"
           >
-            <span>{stepIndex === STEPS.length - 1 ? 'Lihat Kartuku ✨' : 'Lanjut'}</span>
+            <span>{stepIndex === STEPS.length - 1 ? t.wizard.finish : t.wizard.next}</span>
             {stepIndex < STEPS.length - 1 && <ArrowRight className="h-4 w-4" />}
           </button>
         </div>

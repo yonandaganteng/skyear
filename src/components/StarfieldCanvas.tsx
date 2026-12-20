@@ -1,10 +1,13 @@
 import React, { useEffect, useRef } from 'react';
+import { useLanguage } from '../context/LanguageContext';
 import type { Wish } from '../types';
 
 interface StarfieldCanvasProps {
   wishes: Wish[];
+  myWishIds?: string[];
   selectedWishId?: string | null;
   launchingWish?: Wish | null;
+  isCelebration2027?: boolean;
   interactive?: boolean;
   onSelectWish?: (wish: Wish) => void;
   onLaunchComplete?: (wish: Wish) => void;
@@ -135,14 +138,19 @@ function easeOutCubic(t: number): number {
 
 export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
   wishes,
+  myWishIds = [],
   selectedWishId = null,
   launchingWish = null,
+  isCelebration2027 = false,
   interactive = true,
   onSelectWish,
   onLaunchComplete,
 }) => {
+  const { t } = useLanguage();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wishesRef = useRef<Wish[]>(wishes);
+  const myWishSetRef = useRef<Set<string>>(new Set(myWishIds));
+  const celebrationRef = useRef<boolean>(isCelebration2027);
   const selectedIdRef = useRef<string | null>(selectedWishId);
   const interactiveRef = useRef<boolean>(interactive);
   const onSelectRef = useRef(onSelectWish);
@@ -159,6 +167,14 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
   useEffect(() => {
     wishesRef.current = wishes;
   }, [wishes]);
+
+  useEffect(() => {
+    myWishSetRef.current = new Set(myWishIds);
+  }, [myWishIds]);
+
+  useEffect(() => {
+    celebrationRef.current = isCelebration2027;
+  }, [isCelebration2027]);
 
   useEffect(() => {
     selectedIdRef.current = selectedWishId;
@@ -199,15 +215,22 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+    const getNextMeteorDelay = () =>
+      celebrationRef.current
+        ? 2500 + Math.random() * 2000 // Mode selebrasi 2027: setiap 2.5–4.5 detik
+        : 8000 + Math.random() * 6000; // Normal: setiap 8–14 detik
+
     const microStars = createMicroStars(150);
     const shootingStars: ShootingStar[] = [];
-    let nextMeteorAt = performance.now() + 7200;
+    let nextMeteorAt = performance.now() + (celebrationRef.current ? 1800 : 8000);
     let rafId = 0;
 
     const resize = () => {
+      // Hanya update ukuran buffer canvas & DPR; jangan pernah acak ulang posisi bintang atau tutup selectedWish
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = window.innerWidth;
-      const height = window.innerHeight;
+      const rect = canvas.getBoundingClientRect();
+      const width = rect.width || window.innerWidth;
+      const height = rect.height || window.innerHeight;
       sizeRef.current = { width, height };
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
@@ -224,16 +247,28 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
       y: wish.position.y * height + pointerCurrentRef.current.y * 10,
     });
 
-    const findWishAt = (clientX: number, clientY: number): Wish | null => {
+    const getCanvasLocalPoint = (clientX: number, clientY: number) => {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: clientX - rect.left,
+        y: clientY - rect.top,
+        width: rect.width || sizeRef.current.width,
+        height: rect.height || sizeRef.current.height,
+      };
+    };
+
+    const findWishAt = (clientX: number, clientY: number, isTouch: boolean): Wish | null => {
       if (!interactiveRef.current) return null;
-      const { width, height } = sizeRef.current;
+      const { x: tapX, y: tapY, width, height } = getCanvasLocalPoint(clientX, clientY);
+      const hitRadius = isTouch ? 34 : 26;
       let closest: Wish | null = null;
-      let bestDist = 30;
+      let bestDist = hitRadius;
 
       for (const wish of wishesRef.current) {
+        if (wish.isHidden) continue;
         const pos = getWishPos(wish, width, height);
-        const dist = Math.hypot(clientX - pos.x, clientY - pos.y);
-        if (dist < bestDist) {
+        const dist = Math.hypot(tapX - pos.x, tapY - pos.y);
+        if (dist <= bestDist) {
           bestDist = dist;
           closest = wish;
         }
@@ -241,21 +276,61 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
       return closest;
     };
 
+    // Single Pointer Events flow: anggap tap valid hanya jika perpindahan < 12px
+    let pointerDownInfo: {
+      id: number;
+      startX: number;
+      startY: number;
+      isTouch: boolean;
+    } | null = null;
+
     const handlePointerMove = (e: PointerEvent) => {
-      const { width, height } = sizeRef.current;
-      pointerTargetRef.current = {
-        x: (e.clientX / width - 0.5) * 2,
-        y: (e.clientY / height - 0.5) * 2,
-      };
-      const hit = findWishAt(e.clientX, e.clientY);
-      hoveredIdRef.current = hit?.id ?? null;
-      canvas.style.cursor = hit ? 'pointer' : 'default';
+      const { x: localX, y: localY, width, height } = getCanvasLocalPoint(e.clientX, e.clientY);
+      if (width > 0 && height > 0) {
+        pointerTargetRef.current = {
+          x: (localX / width - 0.5) * 2,
+          y: (localY / height - 0.5) * 2,
+        };
+      }
+      if (e.pointerType === 'mouse') {
+        const hit = findWishAt(e.clientX, e.clientY, false);
+        hoveredIdRef.current = hit?.id ?? null;
+        canvas.style.cursor = hit ? 'pointer' : 'default';
+      }
     };
 
     const handlePointerDown = (e: PointerEvent) => {
       if (!interactiveRef.current) return;
-      const hit = findWishAt(e.clientX, e.clientY);
-      if (hit) onSelectRef.current?.(hit);
+      pointerDownInfo = {
+        id: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        isTouch: e.pointerType === 'touch' || e.pointerType === 'pen',
+      };
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (!pointerDownInfo || pointerDownInfo.id !== e.pointerId) return;
+      const moveDist = Math.hypot(
+        e.clientX - pointerDownInfo.startX,
+        e.clientY - pointerDownInfo.startY
+      );
+      const isTouch = pointerDownInfo.isTouch || e.pointerType === 'touch' || e.pointerType === 'pen';
+      pointerDownInfo = null;
+
+      // Abaikan jika user sedang drag / scroll (>= 12px)
+      if (moveDist >= 12 || !interactiveRef.current) return;
+
+      const hit = findWishAt(e.clientX, e.clientY, isTouch);
+      if (hit) {
+        // Cegah ghost click langsung meneruskan event ke backdrop modal
+        e.stopPropagation();
+        onSelectRef.current?.(hit);
+      }
+    };
+
+    const handlePointerCancel = () => {
+      pointerDownInfo = null;
     };
 
     const handleDeviceOrientation = (e: DeviceOrientationEvent) => {
@@ -269,7 +344,13 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
 
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     canvas.addEventListener('pointerdown', handlePointerDown);
-    window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+    canvas.addEventListener('pointerup', handlePointerUp);
+    canvas.addEventListener('pointercancel', handlePointerCancel);
+    window.addEventListener('deviceorientation', handleOrientationSafe, { passive: true });
+
+    function handleOrientationSafe(e: DeviceOrientationEvent) {
+      handleDeviceOrientation(e);
+    }
 
     const drawFourPointSparkle = (
       x: number,
@@ -375,17 +456,17 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
       }
       ctx.globalAlpha = 1;
 
-      // Occasional poetic shooting star
+      // Shooting star diagonal tipis dengan ekor gradasi emas-putih
       if (!prefersReducedMotion && now > nextMeteorAt) {
-        nextMeteorAt = now + 7800 + Math.random() * 8200;
+        nextMeteorAt = now + getNextMeteorDelay();
         shootingStars.push({
           x: Math.random() * width * 0.72,
-          y: Math.random() * height * 0.28,
-          vx: 4.8 + Math.random() * 2.5,
-          vy: 2.0 + Math.random() * 1.6,
+          y: Math.random() * height * 0.3,
+          vx: 5.2 + Math.random() * 2.8,
+          vy: 2.2 + Math.random() * 1.7,
           life: 0,
           maxLife: 48 + Math.random() * 20,
-          length: 92 + Math.random() * 68,
+          length: 98 + Math.random() * 72,
         });
       }
 
@@ -399,15 +480,18 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
           shootingStars.splice(i, 1);
           continue;
         }
-        const alpha = Math.sin(p * Math.PI) * 0.56;
+        const alpha = Math.sin(p * Math.PI) * (celebrationRef.current ? 0.78 : 0.62);
         const spd = Math.hypot(m.vx, m.vy);
         const tx = m.x - (m.vx / spd) * m.length;
         const ty = m.y - (m.vy / spd) * m.length;
         const grad = ctx.createLinearGradient(m.x, m.y, tx, ty);
-        grad.addColorStop(0, `rgba(254, 240, 138, ${alpha})`);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+        grad.addColorStop(0.28, `rgba(254, 240, 138, ${alpha * 0.9})`);
+        grad.addColorStop(0.65, `rgba(245, 183, 0, ${alpha * 0.45})`);
         grad.addColorStop(1, 'rgba(245, 183, 0, 0)');
         ctx.strokeStyle = grad;
-        ctx.lineWidth = 1.3;
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(m.x, m.y);
         ctx.lineTo(tx, ty);
@@ -424,12 +508,34 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
 
         const { x, y } = getWishPos(wish, width, height);
         const spec = getWishVisualSpec(wish);
+        const isMyWish = myWishSetRef.current.has(wish.id);
         const isSelected = wish.id === selectedIdRef.current;
         const isHovered = wish.id === hoveredIdRef.current;
         const pulse = prefersReducedMotion
           ? 1
           : 0.78 + 0.22 * Math.sin(t * spec.speed + spec.phase);
-        const radius = spec.size * (isSelected ? 1.4 : isHovered ? 1.26 : 1) * pulse;
+        const radius = spec.size * (isSelected ? 1.4 : isHovered ? 1.26 : isMyWish ? 1.18 : 1) * pulse;
+
+        // Penanda "Bintangku" — cincin orbit/halo tipis berdenyut pelan
+        if (isMyWish) {
+          const orbitPulse = prefersReducedMotion ? 1 : 0.92 + 0.16 * Math.sin(t * 2.1);
+          ctx.save();
+          ctx.strokeStyle = '#FEF08A';
+          ctx.globalAlpha = prefersReducedMotion
+            ? 0.55
+            : 0.34 + 0.28 * (0.5 + 0.5 * Math.sin(t * 2.1));
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.arc(x, y, radius * 5.2 * orbitPulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.22;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.arc(x, y, radius * 6.8, t * 0.35, t * 0.35 + Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // Soft radial halo
         const haloR = radius * (isSelected ? 7.8 : isHovered ? 6.6 : 4.8);
@@ -614,14 +720,16 @@ export const StarfieldCanvas: React.FC<StarfieldCanvasProps> = ({
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', handlePointerMove);
       canvas.removeEventListener('pointerdown', handlePointerDown);
-      window.removeEventListener('deviceorientation', handleDeviceOrientation);
+      canvas.removeEventListener('pointerup', handlePointerUp);
+      canvas.removeEventListener('pointercancel', handlePointerCancel);
+      window.removeEventListener('deviceorientation', handleOrientationSafe);
     };
   }, []);
 
   return (
     <canvas
       ref={canvasRef}
-      aria-label="Kanvas bintang interaktif Skyear 2026"
+      aria-label={t.meta.canvasAria}
       className="fixed inset-0 z-0 h-full w-full touch-manipulation"
     />
   );

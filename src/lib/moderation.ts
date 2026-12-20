@@ -239,7 +239,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
     if (allowEmpty) return { isValid: true, sanitizedText: '' };
     return {
       isValid: false,
-      category: 'empty',
+      errorCode: 'EMPTY',
       reason: `${fieldLabel} tidak boleh kosong.`,
       sanitizedText,
     };
@@ -248,7 +248,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (singleWord && /\s/.test(sanitizedText)) {
     return {
       isValid: false,
-      category: 'multiword',
+      errorCode: 'MULTI_WORD',
       reason: `${fieldLabel} cukup 1 kata saja ya (tanpa spasi).`,
       sanitizedText,
     };
@@ -257,7 +257,8 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (sanitizedText.length < minLength) {
     return {
       isValid: false,
-      category: 'length',
+      errorCode: 'TOO_SHORT',
+      errorMeta: { min: minLength },
       reason: `${fieldLabel} minimal ${minLength} karakter.`,
       sanitizedText,
     };
@@ -266,7 +267,8 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (sanitizedText.length > maxLength) {
     return {
       isValid: false,
-      category: 'length',
+      errorCode: 'TOO_LONG',
+      errorMeta: { max: maxLength },
       reason: `${fieldLabel} maksimal ${maxLength} karakter.`,
       sanitizedText,
     };
@@ -275,7 +277,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (URL_REGEX.test(sanitizedText)) {
     return {
       isValid: false,
-      category: 'url',
+      errorCode: 'HAS_LINK',
       reason: 'URL atau tautan tidak diperbolehkan di Skyear 2026.',
       sanitizedText,
     };
@@ -284,7 +286,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (PHONE_REGEX.test(sanitizedText) || WA_KEYWORD_REGEX.test(sanitizedText)) {
     return {
       isValid: false,
-      category: 'contact',
+      errorCode: 'HAS_CONTACT',
       reason: 'Nomor HP/WA atau ajakan kontak tidak diperbolehkan.',
       sanitizedText,
     };
@@ -293,7 +295,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (HANDLE_REGEX.test(sanitizedText)) {
     return {
       isValid: false,
-      category: 'handle',
+      errorCode: 'HAS_HANDLE',
       reason: 'Username media sosial (@handle) tidak diperbolehkan.',
       sanitizedText,
     };
@@ -302,7 +304,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (EXCESSIVE_REPEAT_REGEX.test(sanitizedText)) {
     return {
       isValid: false,
-      category: 'spam',
+      errorCode: 'SPAM',
       reason: 'Hindari pengulangan karakter yang berlebihan.',
       sanitizedText,
     };
@@ -311,7 +313,7 @@ export function moderateText(rawText: string, options: ModerateOptions = {}): Mo
   if (containsProfanity(sanitizedText)) {
     return {
       isValid: false,
-      category: 'profanity',
+      errorCode: 'PROFANITY',
       reason: 'Mohon gunakan bahasa yang baik dan positif untuk langit bersama.',
       sanitizedText,
     };

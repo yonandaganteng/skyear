@@ -1,5 +1,6 @@
-import type { CardTheme, WrappedData } from '../types';
+import type { CardTheme, Lang, WrappedData } from '../types';
 import { PUBLIC_SITE_URL, formatLetterGreeting, resolveSongDisplay } from '../types';
+import { TRANSLATIONS } from './i18n';
 
 export const CARD_WIDTH = 1080;
 export const CARD_HEIGHT = 1920;
@@ -482,7 +483,8 @@ export function renderCardToCanvas(
   canvas: HTMLCanvasElement,
   data: WrappedData,
   theme: CardTheme = data.theme,
-  artworkImage?: HTMLImageElement | null
+  artworkImage?: HTMLImageElement | null,
+  lang: Lang = 'id'
 ): void {
   canvas.width = CARD_WIDTH;
   canvas.height = CARD_HEIGHT;
@@ -490,10 +492,11 @@ export function renderCardToCanvas(
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
+  const copy = TRANSLATIONS[lang].card;
   const palette = THEME_PALETTES[theme];
   const rand = createSeededRandom(`${data.name}-${data.wordOf2026}-${data.bestMoment}-${theme}`);
   const cleanName = data.name.trim();
-  const subHeader = cleanName ? `2026 wrapped • oleh ${cleanName}` : '2026 wrapped';
+  const subHeader = cleanName ? copy.wrappedBy(cleanName) : copy.wrappedPlain;
 
   drawStarAtlasBackdrop(ctx, palette, theme, rand);
 
@@ -508,7 +511,7 @@ export function renderCardToCanvas(
 
   // Focal Point ("satu kata untuk 2026" + auto-fit 96px–124px ExtraBold)
   const scriptLabelH = 50;
-  const heroWord = (data.wordOf2026 || 'BERTUMBUH').trim().toUpperCase();
+  const heroWord = (data.wordOf2026 || copy.heroFallback).trim().toUpperCase();
   let heroFontSize = 124;
   ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
   while (ctx.measureText(heroWord).width > CONTENT_W - 12 && heroFontSize > 96) {
@@ -535,7 +538,7 @@ export function renderCardToCanvas(
   const bestBlockH = labelLineH + 14 + Math.max(1, bestLines.length) * bestLineH;
 
   // Blok Lagu Tahun Ini (cover 124x124, title 40px Bold, artist 30px, bar 6px)
-  const songDisplay = resolveSongDisplay(data.song);
+  const songDisplay = resolveSongDisplay(data.song, lang);
   const coverSize = 124;
   const songGapX = 28;
   const songInfoW = CONTENT_W - coverSize - songGapX;
@@ -573,9 +576,10 @@ export function renderCardToCanvas(
 
   if (letter) {
     ctx.font = 'italic 400 40px "Instrument Serif", Georgia, serif';
+    const fallbackGreet = lang === 'en' ? 'Dear you,' : 'Untuk kamu,';
     letterHeaderLine =
-      wrapText(ctx, formatLetterGreeting(letter), CONTENT_W - notePadLeft - notePadRight - 46, 1)[0] ??
-      'Untuk kamu,';
+      wrapText(ctx, formatLetterGreeting(letter, lang), CONTENT_W - notePadLeft - notePadRight - 46, 1)[0] ??
+      fallbackGreet;
     ctx.font = '500 34px "Plus Jakarta Sans", sans-serif';
     letterLines = wrapText(ctx, letter.body, CONTENT_W - notePadLeft - notePadRight, 5);
     const letterTextH = Math.max(1, letterLines.length) * letterLineH;
@@ -649,7 +653,7 @@ export function renderCardToCanvas(
   ctx.textBaseline = 'top';
   ctx.font = '600 46px "Caveat", cursive';
   ctx.fillStyle = palette.inkSecondary;
-  ctx.fillText('satu kata untuk 2026', CARD_WIDTH / 2, cursorY);
+  ctx.fillText(copy.focalLabel, CARD_WIDTH / 2, cursorY);
   cursorY += scriptLabelH + 8;
 
   ctx.font = `800 ${heroFontSize}px "Plus Jakarta Sans", sans-serif`;
@@ -669,7 +673,7 @@ export function renderCardToCanvas(
   ctx.textBaseline = 'top';
   ctx.font = `600 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
-  ctx.fillText('Momen terbaik', MARGIN_X, cursorY);
+  ctx.fillText(copy.bestMomentLabel, MARGIN_X, cursorY);
   cursorY += labelLineH + 14;
 
   ctx.font = `600 ${bestFontSize}px "Plus Jakarta Sans", sans-serif`;
@@ -689,7 +693,7 @@ export function renderCardToCanvas(
   ctx.textBaseline = 'top';
   ctx.font = `600 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
-  ctx.fillText('Lagu tahun ini', MARGIN_X, cursorY);
+  ctx.fillText(copy.songLabel, MARGIN_X, cursorY);
   cursorY += labelLineH + 16;
 
   const coverY = cursorY + Math.round((songBodyH - coverSize) / 2);
@@ -748,10 +752,10 @@ export function renderCardToCanvas(
   // Left: Pelajaran terbesar
   ctx.font = `600 ${labelFontSize}px "Plus Jakarta Sans", sans-serif`;
   ctx.fillStyle = palette.accent;
-  ctx.fillText('Pelajaran terbesar', MARGIN_X, cursorY);
+  ctx.fillText(copy.lessonLabel, MARGIN_X, cursorY);
 
   // Right: Yang bikin bangga
-  ctx.fillText('Yang bikin bangga', rightColX, cursorY);
+  ctx.fillText(copy.proudLabel, rightColX, cursorY);
 
   const gridBodyY = cursorY + labelLineH + 14;
   ctx.font = `500 ${gridFontSize}px "Plus Jakarta Sans", sans-serif`;
@@ -820,7 +824,7 @@ export function renderCardToCanvas(
   ctx.textBaseline = 'top';
   ctx.font = '600 30px "Plus Jakarta Sans", sans-serif';
   ctx.fillStyle = palette.ink;
-  ctx.fillText('Tulis harapanmu di Skyear 2026', MARGIN_X, cursorY);
+  ctx.fillText(copy.footerCta, MARGIN_X, cursorY);
 
   ctx.font = '700 32px "JetBrains Mono", monospace';
   ctx.fillStyle = palette.accent;
@@ -854,19 +858,20 @@ function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 
 export async function exportWrappedCardPng(
   data: WrappedData,
-  theme: CardTheme = data.theme
+  theme: CardTheme = data.theme,
+  lang: Lang = 'id'
 ): Promise<Blob> {
   await ensureCardFontsLoaded();
 
-  const artworkUrl = resolveSongDisplay(data.song).artworkUrl;
+  const artworkUrl = resolveSongDisplay(data.song, lang).artworkUrl;
   const artworkImage = await loadArtworkImage(artworkUrl, 3000);
   const canvas = document.createElement('canvas');
-  renderCardToCanvas(canvas, data, theme, artworkImage);
+  renderCardToCanvas(canvas, data, theme, artworkImage, lang);
 
   try {
     return await canvasToPngBlob(canvas);
   } catch {
-    renderCardToCanvas(canvas, data, theme, null);
+    renderCardToCanvas(canvas, data, theme, null, lang);
     return canvasToPngBlob(canvas);
   }
 }
