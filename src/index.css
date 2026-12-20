@@ -1,0 +1,182 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Syne", "Plus Jakarta Sans", ui-sans-serif, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-script: "Caveat", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-navy-950: #060B19;
+  --color-navy-900: #0B132B;
+  --color-navy-850: #0F172A;
+  --color-mustard-500: #EAB308;
+  --color-mustard-400: #F5B700;
+  --color-starlight: #FEF08A;
+  --color-starwhite: #F8FAFC;
+  --color-pewter: #94A3B8;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #060B19;
+    color: #F8FAFC;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #F5B700;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sound level bars */
+@keyframes audioPulse {
+  0%, 100% {
+    transform: scaleY(0.32);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.audio-bar {
+  transform-origin: bottom;
+  animation: audioPulse 0.9s ease-in-out infinite;
+}
+
+/* Subtle pulsing star dot in social proof pill */
+@keyframes softDotPulse {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.88);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.soft-dot-pulse {
+  animation: softDotPulse 2.4s ease-in-out infinite;
+}
+
+/* Single poetic page-load arrival for hero */
+@keyframes skyArrive {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.sky-arrive {
+  animation: skyArrive 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Modal / card slip entrance */
+@keyframes slipIn {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.slip-in {
+  animation: slipIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Wizard question step change */
+@keyframes stepSlide {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.step-slide {
+  animation: stepSlide 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Constellation stitching sequence */
+@keyframes drawLine {
+  from {
+    stroke-dashoffset: 340;
+    opacity: 0.15;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+.constellation-line {
+  stroke-dasharray: 340;
+  stroke-dashoffset: 340;
+  animation: drawLine 1.05s ease-out forwards;
+}
+
+@keyframes nodeGlow {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.constellation-node {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: nodeGlow 0.45s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .audio-bar,
+  .soft-dot-pulse,
+  .sky-arrive,
+  .slip-in,
+  .step-slide,
+  .constellation-line,
+  .constellation-node {
+    animation: none !important;
+    opacity: 1 !important;
+    stroke-dashoffset: 0 !important;
+    transform: none !important;
+  }
+}
